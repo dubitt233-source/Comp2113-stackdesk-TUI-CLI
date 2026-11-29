@@ -182,7 +182,7 @@ seeded temporary database. Nothing is displayed and no key is pressed.
 | users loan history prints the column labels only once | `Borrowed` appears once, above both groups, instead of once per group. |
 | users detail has a Current reservation box | The right half of the detail renders the `Current reservation` heading. |
 | the reservation box shows the Current Position column | The table header reads `Current Position`. |
-| the reservation box lists the reserved title | The reader's reserved title (e.g. `Database Design`) appears in the box. |
+| the reservation box lists the reserved book id | The reader's reserved book id (e.g. `BK532`) appears in the box. |
 
 ### Lock lifecycle checks (part of `make test`)
 

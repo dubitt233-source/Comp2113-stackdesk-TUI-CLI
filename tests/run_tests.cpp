@@ -344,8 +344,8 @@ void testTuiUserHistory(const fs::path& folder) {
           "users detail has a Current reservation box");
     check(frame.find("Current Position") != std::string::npos,
           "the reservation box shows the Current Position column");
-    check(frame.find("Database Design") != std::string::npos,
-          "the reservation box lists the reserved title");
+    check(frame.find("BK532") != std::string::npos,
+          "the reservation box lists the reserved book id");
 }
 }
 

@@ -1495,21 +1495,22 @@ Element userDetail(const Ui& ui, const UserRow* user) {
         const Book& book = item.second;
         for (std::size_t i = 0; i < book.holds.size(); ++i) {
             if (book.holds[i].user != user->id) continue;
-            reservationRows.push_back(
-                {shortText(book.title, 20), std::to_string(i + 1)});
+            reservationRows.push_back({book.id, std::to_string(i + 1)});
         }
     }
     if (reservationRows.empty()) {
         reservationBox.push_back(text("No current reservations.") | dim);
     } else {
         reservationBox.push_back(
-            dataTable({{"Book", 16, false}, {"Current Position", 16, true}},
+            dataTable({{"Book", 8, false}, {"Current Position", 16, true}},
                       reservationRows, 8));
     }
+    // Give the right half the same minimum width as the loan table, so both
+    // sides grow equally and the separator sits in the middle of the area.
     body.push_back(hbox({
         vbox(std::move(loanBox)) | flex,
         separator(),
-        vbox(std::move(reservationBox)) | flex,
+        vbox(std::move(reservationBox)) | size(WIDTH, GREATER_THAN, 53) | flex,
     }));
     return vbox(std::move(body));
 }

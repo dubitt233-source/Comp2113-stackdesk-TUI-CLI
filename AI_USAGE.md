@@ -220,3 +220,4 @@ pass and the build stays warning-free under `-Wall -Wextra -Wpedantic` with
 - "When a book/user dialog opens, put the cursor on the empty search box, or on Submit
   when both are prefilled; keep Book first and User second in Circulation's Return/Renew."
 - "Split the Users detail into equal halves: Loan history on the left, and a Current reservation box on the right with Book and Current Position columns."
+- "Move the Current reservation half left so the separator is centred, and show the reserved book id instead of the long title."
