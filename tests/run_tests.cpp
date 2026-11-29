@@ -210,13 +210,19 @@ void testTuiFrame(const fs::path& folder) {
     check(overview.find("StackDesk") != std::string::npos, "TUI overview frame has the header");
     check(overview.find("Library overview") != std::string::npos, "TUI overview frame has the dashboard heading");
     check(overview.find("Catalog titles") != std::string::npos, "TUI overview frame has the metric cards");
+    check(overview.find("(Shift+Left: menu)") != std::string::npos,
+          "TUI sidebar shows the Shift+Left hint");
     check(overview.size() > 1500, "TUI frame is a full screen");
     const std::string catalog = app.renderTuiFrame(110, 34, 1);
     check(catalog.find("Search") != std::string::npos, "TUI catalog frame has the search box");
+    check(catalog.find("(Shift + Up)") != std::string::npos,
+          "TUI catalog search row shows the Shift+Up hint");
     check(catalog.find("Reservations") != std::string::npos, "TUI frame has the section menu");
     const std::string reservations = app.renderTuiFrame(110, 34, 4);
     check(reservations.find("search title, author, id or topic") != std::string::npos,
           "TUI reservations frame has the search box");
+    check(reservations.find("(Shift + Up)") != std::string::npos,
+          "TUI reservations search row shows the Shift+Up hint");
     check(reservations.find("Pick a title to see its FIFO reservation queue.") !=
               std::string::npos,
           "TUI reservations frame keeps the hint below the buttons");

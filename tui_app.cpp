@@ -73,6 +73,12 @@ bool isShiftUp(const Event& event) {
     return event == shiftUp;
 }
 
+// Same idea for Shift+Left (CSI 1;2D): jump back to the section menu.
+bool isShiftLeft(const Event& event) {
+    static const Event shiftLeft = Event::Special("\x1b[1;2D");
+    return event == shiftLeft;
+}
+
 // Shorten a cell to fit a fixed column without breaking the table layout.
 std::string shortText(const std::string& text, std::size_t limit) {
     if (text.size() <= limit) return text;
@@ -1667,7 +1673,8 @@ Component buildCatalog(Ui& ui) {
         refreshCatalog(*u);
         const BookRow* book = selectedCatalogBook(*u);
         return vbox({
-                   hbox({text("Search  "), u->bookSearchInput->Render() | flex}),
+                   hbox({text("Search  "), u->bookSearchInput->Render() | flex,
+                         text(" (Shift + Up)") | dim}),
                    separator(),
                    hbox({u->bookMenu->Render() | border | size(WIDTH, EQUAL, kListWidth),
                          catalogDetail(*u, book) | border | flex}) | flex,
@@ -1768,7 +1775,8 @@ Component buildUsers(Ui& ui) {
             (u->userPastLoansOpen ? "[-] " : "[+] ") + std::string("Past loans · ") +
             std::to_string(pastCount);
         return vbox({
-                   hbox({text("Search  "), u->userSearchInput->Render() | flex}),
+                   hbox({text("Search  "), u->userSearchInput->Render() | flex,
+                         text(" (Shift + Up)") | dim}),
                    separator(),
                    hbox({u->userMenu->Render() | border | size(WIDTH, EQUAL, kListWidth),
                          userDetail(*u, user) | border | flex}) | flex,
@@ -2022,6 +2030,7 @@ Component buildCirculation(Ui& ui) {
             activeTab->Render(), text(" "), recentTab->Render(), text(" "),
             returnedTab->Render(),
             text("   Search "), u->recordSearchInput->Render() | flex,
+            text(" (Shift + Up)") | dim,
         }));
         body.push_back(hbox({
             text("Active " + std::to_string(activeCount)) | bold,
@@ -2118,7 +2127,8 @@ Component buildReservations(Ui& ui) {
         const BookRow* book = selectedHoldBook(*u);
         Elements body;
         body.push_back(hbox({text("Search  "),
-                             u->holdSearchInput->Render() | flex}));
+                             u->holdSearchInput->Render() | flex,
+                             text(" (Shift + Up)") | dim}));
         body.push_back(separator());
         body.push_back(hbox({u->holdMenu->Render() | border |
                                  size(WIDTH, EQUAL, kListWidth),
@@ -2340,6 +2350,7 @@ Component buildHelp(Ui& ui) {
         body.push_back(separator());
         body.push_back(text("Up / Down        move in the current list or menu"));
         body.push_back(text("Shift+Up         focus the page search box on list pages"));
+        body.push_back(text("Shift+Left       jump back to the section menu"));
         body.push_back(text("Tab / Shift-Tab  move between controls in the current panel"));
         body.push_back(text("Left / Right     move between the section menu and the panel"));
         body.push_back(text("Enter            open the highlighted section or press a button"));
@@ -2382,6 +2393,9 @@ Component buildSidebar(Ui& ui) {
     }, ButtonOption::Ascii());
     auto quitButton = Button("Quit (F10)", [u] { u->quit(); },
                              ButtonOption::Ascii());
+    auto menuHint = Renderer([] {
+        return text(" (Shift+Left: menu)") | dim;
+    });
     ui.sidebarMenu = focusSwitch(Menu(&ui.sections, &ui.section, option),
                                  [roleButton] { roleButton->TakeFocus(); },
                                  [quitButton] { quitButton->TakeFocus(); });
@@ -2390,6 +2404,7 @@ Component buildSidebar(Ui& ui) {
         roleButton,
         helpButton,
         quitButton,
+        menuHint,
     });
     return ui.sidebar;
 }
@@ -2426,6 +2441,18 @@ Component buildRoot(Ui& ui) {
                }) | flex;
     });
     auto main = CatchEvent(frame, [u](Event event) {
+        // Shift+Left returns to the section menu from anywhere in the pages.
+        if (isShiftLeft(event)) {
+            if (u->formOpen || u->confirmOpen || u->helpOpen ||
+                u->recordActionOpen) {
+                return false;
+            }
+            if (u->sidebarMenu) {
+                u->sidebarMenu->TakeFocus();
+                return true;
+            }
+            return false;
+        }
         // Shift+Up jumps to the search box of the four list pages.
         if (isShiftUp(event)) {
             Component search;

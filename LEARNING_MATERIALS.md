@@ -289,10 +289,11 @@ Focus is the part that makes the key bindings work:
   focuses the first input, and form inputs use `InputOption::on_enter` to move to the next
   field or submit on the last one.
 - Modified keys are matched by their raw escape sequence. FTXUI's CSI parser returns an
-  unknown sequence as `Event::Special`, so `Shift+Up` (CSI `1;2A`) is recognised by
-  `isShiftUp` and routed to the active page's search box; a plain arrow is still the
-  ordinary `Event::ArrowUp`. `Shift+Enter` cannot be used the same way because it is not
-  distinguishable from Enter without terminal keyboard-protocol support.
+  unknown sequence as `Event::Special`, so `Shift+Up` (CSI `1;2A`) and `Shift+Left`
+  (CSI `1;2D`) are recognised by `isShiftUp`/`isShiftLeft` and routed to the active page's
+  search box or back to the section menu; a plain arrow is still the ordinary
+  `Event::ArrowUp`/`Event::ArrowLeft`. `Shift+Enter` cannot be used the same way because it
+  is not distinguishable from Enter without terminal keyboard-protocol support.
 - `CatchEvent` is the escape hatch. Its handler runs before the wrapped child; returning
   `true` consumes the event, returning `false` lets it continue to the focused component.
   The root uses this for F10, which must work even when a dialog owns the keyboard, and

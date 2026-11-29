@@ -212,3 +212,5 @@ pass and the build stays warning-free under `-Wall -Wextra -Wpedantic` with
   another F1) leave the help overlay instead of requiring F10."
 - "Make Shift+Up jump to the search box on the Catalog, Users, Circulation and
   Reservations pages, and document the shortcut on the F1 Help page."
+- "Show '(Shift + Up)' in each search row, make Shift+Left jump back to the section menu
+  from any page, and add the hint under Quit plus a line on the F1 Help page."

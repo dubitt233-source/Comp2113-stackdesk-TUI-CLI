@@ -170,6 +170,7 @@ a main panel, and a status footer showing the result of the last action.
 | --------------- | -------------------------------------------------------------------------------------------------------------------------- |
 | Up / Down       | Move the highlight in the current list or menu.                                                                            |
 | Shift+Up        | Jump to the search box of the Catalog, Users, Circulation or Reservations page.                                            |
+| Shift+Left      | Jump back to the section menu from any page (the sidebar shows this hint under Quit).                                      |
 | Tab / Shift+Tab | Move to the next or previous control in the current panel.                                                                 |
 | Left / Right    | Move between the sidebar and the main panel.                                                                               |
 | Enter           | Open the highlighted section, or activate the focused button; in a form, move to the next field or submit on the last one. |
