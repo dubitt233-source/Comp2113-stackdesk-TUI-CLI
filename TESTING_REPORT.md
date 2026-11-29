@@ -203,7 +203,8 @@ reservations search box filtering the title list by title, author, id and topic,
 queue hint remaining below the buttons, and the queue table showing `Full Name (ID)` with
 the status column clear to its right; the
 final-check box for borrow, return, renew, join-the-queue and cancel-reservation (with
-Confirm applying the action and Cancel returning to the form); the record-action popup
+Confirm applying the action, Cancel returning to the form, and the Book/User labels
+carrying their ids in parentheses); the record-action popup
 opened by `Enter` on Catalog, Users, Reservations and Circulation rows, including the
 page-specific actions and the popup's own Left/Right navigation; the dialog arrow
 walk (arrows move the text cursor normally and advance the cycle

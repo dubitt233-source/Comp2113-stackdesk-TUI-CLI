@@ -398,12 +398,14 @@ topics) — so the reservation list and the catalog cannot drift apart.
 The final check is another `Modal`, layered between the form and the help overlay. For
 the five loan/hold dialogs, `submitForm` no longer calls the domain function directly:
 the submit lambda builds the detail lines and calls `askConfirm`, which stores a title, a
-`std::vector<std::string>` of lines and a `std::function<void()>` action. Confirm runs
-that action (which saves the snapshot and closes both dialogs); Cancel or `Esc` closes the
-overlay and calls `TakeFocus()` on the form's last field so the values can be edited. The
-action is captured at submit time, which lets the confirmation compute dates such as the
-policy's loan period without duplicating any domain rules — and if the action throws, the
-message is written back into the still-open form.
+`std::vector<std::string>` of lines and a `std::function<void()>` action. The shared
+`bookReaderLines` helper labels the pair as `Book  Title (ID)` and `User  Name (ID)`, so
+the last screen before a write is unambiguous even when two records share a title or a
+name. Confirm runs that action (which saves the snapshot and closes both dialogs); Cancel
+or `Esc` closes the overlay and calls `TakeFocus()` on the form's last field so the values
+can be edited. The action is captured at submit time, which lets the confirmation compute
+dates such as the policy's loan period without duplicating any domain rules — and if the
+action throws, the message is written back into the still-open form.
 
 The record-action popup generalises the Circulation Return/Renew box to every list page.
 `openRecordAction` takes a title, detail lines and up to four `(label, callback)` pairs;

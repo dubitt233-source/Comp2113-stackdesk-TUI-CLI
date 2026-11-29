@@ -205,11 +205,11 @@ buttons already matched to that loan.
 
 The five loan/hold actions — Borrow, Return, Renew, Join the waiting queue and Cancel a
 reservation — end with a **final check**: submitting the form opens a confirmation box
-that restates the book, author, reader, tier and the dates or queue position, with
-`Confirm` and `Cancel` at the bottom. `Confirm` (or `Enter`) applies the action; `Cancel`
-(or `Esc`) returns to the form so its values can still be changed. Nothing is written to
-the snapshot until `Confirm` is chosen, and a rejected action shows its reason back in the
-form.
+that restates the book (with its book id in parentheses), author, user (with their user id
+in parentheses), tier and the dates or queue position, with `Confirm` and `Cancel` at the
+bottom. `Confirm` (or `Enter`) applies the action; `Cancel` (or `Esc`) returns to the form
+so its values can still be changed. Nothing is written to the snapshot until `Confirm` is
+chosen, and a rejected action shows its reason back in the form.
 
 Pressing `Enter` on a row opens a small **Record actions** box for the selected record on
 every list screen except Reports and Overview: Catalog offers Borrow and Reserve (plus

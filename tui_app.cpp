@@ -367,11 +367,11 @@ std::string readerLoanNote(const Ui& ui, const std::string& userId) {
 std::vector<std::string> bookReaderLines(const Ui& ui, const std::string& bookId,
                                          const std::string& userId) {
     std::vector<std::string> lines;
-    lines.push_back("Book      " + bookTitleOf(ui, bookId));
+    lines.push_back("Book      " + bookTitleOf(ui, bookId) + " (" + bookId + ")");
     const auto book = ui.state.books.find(bookId);
     if (book != ui.state.books.end())
         lines.push_back("Author    " + book->second.author);
-    lines.push_back("Reader    " + readerNameOf(ui, userId));
+    lines.push_back("User      " + readerNameOf(ui, userId) + " (" + userId + ")");
     const auto user = ui.state.users.find(userId);
     if (user != ui.state.users.end())
         lines.push_back("Tier      " + tierName(user->second.tier));

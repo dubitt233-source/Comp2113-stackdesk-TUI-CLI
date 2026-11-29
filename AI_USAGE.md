@@ -192,3 +192,5 @@ pass and the build stays warning-free under `-Wall -Wextra -Wpedantic` with
   topic."
 - "In the Reservations queue table show the full reader name with the id in parentheses,
   e.g. Alex Chan (S01), and move the Status column right so it cannot crowd the name."
+- "On the final confirmation, rename the Reader label to User and append the book id and
+  the user id in parentheses after the book and user names."
