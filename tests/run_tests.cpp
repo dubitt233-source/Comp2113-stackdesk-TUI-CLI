@@ -325,6 +325,10 @@ void testTuiUserHistory(const fs::path& folder) {
           "users loan history shows the complete return status");
     check(frame.find("Rnw = renewals taken") != std::string::npos,
           "users loan history explains the Rnw column");
+    check(frame.find("Currently borrowed · 0") != std::string::npos,
+          "users loan history has a foldable Currently borrowed group");
+    check(frame.find("Past loans · 1") != std::string::npos,
+          "users loan history has a foldable Past loans group");
 }
 }
 

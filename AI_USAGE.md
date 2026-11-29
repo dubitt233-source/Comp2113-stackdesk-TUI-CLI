@@ -197,3 +197,5 @@ pass and the build stays warning-free under `-Wall -Wextra -Wpedantic` with
 - "Explain what the Rnw column means and why the Users loan-history Status shows
   'Retur...': widen the Status column so the full Returned date is visible and add a short
   legend for the two columns."
+- "Split the Users loan history into foldable Currently borrowed and Past loans groups,
+  like the Overdue/On loan groups in Circulation."

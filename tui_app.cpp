@@ -106,6 +106,10 @@ struct Ui {
     std::vector<std::string> userIds;
     std::vector<UserRow> userRows;
     int userSelected = 0;
+    bool userOpenLoansOpen = true;
+    bool userPastLoansOpen = true;
+    std::string userOpenHeaderLabel;
+    std::string userPastHeaderLabel;
 
     LoanFilter loanFilter = LoanFilter::Active;
     std::string circulationSearch;
@@ -167,6 +171,8 @@ struct Ui {
     Component bookMenu;
     Component userSearchInput;
     Component userMenu;
+    Component userOpenHeaderButton;
+    Component userPastHeaderButton;
     Component overdueMenu;
     Component onLoanMenu;
     Component recentMenu;
@@ -1397,20 +1403,46 @@ Element userDetail(const Ui& ui, const UserRow* user) {
     body.push_back(separator());
     body.push_back(text("Loan history") | bold);
     const std::vector<LoanRow> history = userHistory(ui.state, user->id);
-    if (history.empty()) {
-        body.push_back(text("No recorded loans.") | dim);
-    } else {
+    std::vector<LoanRow> openLoans;
+    std::vector<LoanRow> pastLoans;
+    for (const LoanRow& loan : history) {
+        if (loan.closed)
+            pastLoans.push_back(loan);
+        else
+            openLoans.push_back(loan);
+    }
+    const auto loanRows = [](const std::vector<LoanRow>& loans) {
         std::vector<std::vector<std::string>> rows;
-        for (const LoanRow& loan : history) {
+        for (const LoanRow& loan : loans)
             rows.push_back({loan.book, loan.issued.str(), loan.due.str(),
                             std::to_string(loan.renewals), loan.status});
+        return rows;
+    };
+    body.push_back(ui.userOpenHeaderButton->Render());
+    if (ui.userOpenLoansOpen) {
+        if (openLoans.empty()) {
+            body.push_back(text("   (none)") | dim);
+        } else {
+            body.push_back(dataTable({{"Book", 8, false}, {"Borrowed", 11, false},
+                                      {"Due", 11, false}, {"Rnw", 4, true},
+                                      {"Status", 19, false}},
+                                     loanRows(openLoans), 8));
         }
-        // Wide enough for "Returned 2026-11-20" / "Overdue" / "Due today".
-        body.push_back(dataTable({{"Book", 8, false}, {"Borrowed", 11, false},
-                                  {"Due", 11, false}, {"Rnw", 4, true},
-                                  {"Status", 19, false}}, rows, 8));
-        body.push_back(text("Rnw = renewals taken; Status = loan state.") | dim);
     }
+    body.push_back(text(""));
+    body.push_back(ui.userPastHeaderButton->Render());
+    if (ui.userPastLoansOpen) {
+        if (pastLoans.empty()) {
+            body.push_back(text("   (none)") | dim);
+        } else {
+            body.push_back(dataTable({{"Book", 8, false}, {"Borrowed", 11, false},
+                                      {"Due", 11, false}, {"Rnw", 4, true},
+                                      {"Status", 19, false}},
+                                     loanRows(pastLoans), 8));
+        }
+    }
+    if (!history.empty())
+        body.push_back(text("Rnw = renewals taken; Status = loan state.") | dim);
     return vbox(std::move(body));
 }
 
@@ -1665,16 +1697,61 @@ Component buildUsers(Ui& ui) {
         if (const UserRow* row = selectedUser(*u))
             openUserActions(*u, row->id);
     };
+    ui.userOpenHeaderButton =
+        Button(&ui.userOpenHeaderLabel,
+               [u] { u->userOpenLoansOpen = !u->userOpenLoansOpen; },
+               ButtonOption::Ascii());
+    ui.userPastHeaderButton =
+        Button(&ui.userPastHeaderLabel,
+               [u] { u->userPastLoansOpen = !u->userPastLoansOpen; },
+               ButtonOption::Ascii());
     Component list = focusSwitch(Menu(&ui.userLabels, &ui.userSelected, userOption),
-                                 [actions] { actions->TakeFocus(); },
+                                 [u, actions] {
+                                     if (!u->userRows.empty())
+                                         u->userOpenHeaderButton->TakeFocus();
+                                     else
+                                         actions->TakeFocus();
+                                 },
                                  [u] { u->userSearchInput->TakeFocus(); });
+    Component openHeader = focusSwitch(ui.userOpenHeaderButton,
+                                       [u] { u->userPastHeaderButton->TakeFocus(); },
+                                       [list] { list->TakeFocus(); });
+    Component pastHeader = focusSwitch(ui.userPastHeaderButton,
+                                       [actions] { actions->TakeFocus(); },
+                                       [u] { u->userOpenHeaderButton->TakeFocus(); });
     Component bar = focusSwitch(actions, [u] { u->userSearchInput->TakeFocus(); },
-                                [list] { list->TakeFocus(); });
+                                [u] {
+                                    if (!u->userRows.empty())
+                                        u->userPastHeaderButton->TakeFocus();
+                                    else
+                                        u->userMenu->TakeFocus();
+                                });
     ui.userMenu = list;
-    auto focus = Container::Vertical({ui.userSearchInput, list, bar});
+    auto focus = Container::Vertical({
+        ui.userSearchInput, list,
+        Maybe(openHeader, [u] { return !u->userRows.empty(); }),
+        Maybe(pastHeader, [u] { return !u->userRows.empty(); }),
+        bar,
+    });
     return Renderer(focus, [u, actions] {
         refreshUsers(*u);
         const UserRow* user = selectedUser(*u);
+        int openCount = 0;
+        int pastCount = 0;
+        if (user) {
+            for (const LoanRow& loan : userHistory(u->state, user->id)) {
+                if (loan.closed)
+                    ++pastCount;
+                else
+                    ++openCount;
+            }
+        }
+        u->userOpenHeaderLabel =
+            (u->userOpenLoansOpen ? "[-] " : "[+] ") + std::string("Currently borrowed · ") +
+            std::to_string(openCount);
+        u->userPastHeaderLabel =
+            (u->userPastLoansOpen ? "[-] " : "[+] ") + std::string("Past loans · ") +
+            std::to_string(pastCount);
         return vbox({
                    hbox({text("Search  "), u->userSearchInput->Render() | flex}),
                    separator(),

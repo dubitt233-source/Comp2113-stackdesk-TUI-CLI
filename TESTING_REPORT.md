@@ -1,8 +1,8 @@
 # StackDesk System Testing Report
 
-The terminal desk passed **67 of 67** automated checks on Linux with GCC 13 and the
+The terminal desk passed **69 of 69** automated checks on Linux with GCC 13 and the
 `-std=c++17 -pedantic-errors` flags. The 39 existing domain checks are unchanged;
-twenty-four headless TUI checks cover the overview dashboard and the circulation register,
+twenty-six headless TUI checks cover the overview dashboard and the circulation register,
 and four lock-lifecycle checks cover the database lock. The test
 suite is itself a
 C++ program (`tests/run_tests.cpp`) linked against the same library objects as the
@@ -13,7 +13,7 @@ make test
 ~~~
 
 The counts were confirmed on Ubuntu 24.04.1 (WSL2) with g++ 13.3.0 and re-run on
-Windows/MinGW with g++ 15.2.0; both builds reported `67 passed, 0 failed`.
+Windows/MinGW with g++ 15.2.0; both builds reported `69 passed, 0 failed`.
 
 ## Test strategy
 
@@ -145,7 +145,7 @@ A missing primary with a backup present is refused instead of starting empty.
 
 ### TUI frame checks (headless, part of `make test`)
 
-These twenty-four checks render `App::renderTuiFrame(width, 34, section, filter)` from a
+These twenty-six checks render `App::renderTuiFrame(width, 34, section, filter)` from a
 seeded temporary database. Nothing is displayed and no key is pressed.
 
 | Check | Expected behaviour |
@@ -174,6 +174,8 @@ seeded temporary database. Nothing is displayed and no key is pressed.
 | empty Active view still shows the On loan group | The same empty register also renders `On loan · 0`. |
 | users loan history shows the complete return status | After a return, the Users detail shows `Returned 2026-11-20` rather than the truncated `Retur...`. |
 | users loan history explains the Rnw column | The detail prints `Rnw = renewals taken; Status = loan state.` under the history table. |
+| users loan history has a foldable Currently borrowed group | The detail renders `Currently borrowed · 0` as a group header. |
+| users loan history has a foldable Past loans group | The detail renders `Past loans · 1` as a separate group header. |
 
 ### Lock lifecycle checks (part of `make test`)
 
@@ -202,8 +204,9 @@ navigation (a linear `Active`→`Recent`→`Returned`→`Borrow`→`Return`→`R
 `Left` reversing out to the section menu and `Up`/`Down` stepping into the records); the
 record search box filtering the current tab by book title, book id and reader name; the
 reservations search box filtering the title list by title, author, id and topic, the
-queue hint remaining below the buttons, and the queue table showing `Full Name (ID)` with
-the status column clear to its right; the
+queue hint remaining below the buttons, the queue table showing `Full Name (ID)` with
+the status column clear to its right, and the Users loan history folding its Currently
+borrowed and Past loans groups independently; the
 final-check box for borrow, return, renew, join-the-queue and cancel-reservation (with
 Confirm applying the action, Cancel returning to the form, and the Book/User labels
 carrying their ids in parentheses); the record-action popup
@@ -219,7 +222,7 @@ the same layout is asserted deterministically by the frame checks above.
 
 ## Results
 
-All 67 checks passed:
+All 69 checks passed:
 
 ~~~
 $ make test
@@ -229,7 +232,7 @@ $ make test
 The build is warning-free under `-std=c++17 -pedantic-errors -I. -O2 -Wall -Wextra
 -Wpedantic` (with `-pthread` added for the TUI translation unit and the final link) on
 Ubuntu 24.04.1 with g++ 13.3.0. The vendored header is addressed by its
-repository-relative path, so no extra include flag is needed. The 39 domain, twenty-four
-TUI and four lock checks also reported `67 passed, 0 failed` on Windows/MinGW g++ 15.2.0,
+repository-relative path, so no extra include flag is needed. The 39 domain, twenty-six
+TUI and four lock checks also reported `69 passed, 0 failed` on Windows/MinGW g++ 15.2.0,
 where only the third-party translation unit relaxes `-pedantic-errors` to work around the
 vendored header's `NOMINMAX` redefinition.
