@@ -73,6 +73,9 @@ Tools used:
 17. **Real-time date reset.** A Reset Time button (and line-based menu option) that calls
     the existing `advanceDay` path with `Date::today()`, so the desk returns to the
     machine's real date without adding any dependency beyond the C++ standard library.
+18. **Shift+Down action-bar jump.** Recording the first button of each page's action bar in
+    `pageActionStarts[section]`, matching the Shift+Down CSI sequence, and adding the amber
+    bottom-right hint on every action bar.
 
 ## Critical reflection on verification
 
@@ -233,3 +236,4 @@ pass and the build stays warning-free under `-Wall -Wextra -Wpedantic` with
   without colour."
 - "Add a Reset Time button next to Set desk date that returns the desk date to the real
   date; make sure it stays within C++ and the Makefile only."
+- "Add Shift+Down to jump to the first button of the bottom action bar on every page, and show an orange (Shift + Down) hint in its bottom-right corner."

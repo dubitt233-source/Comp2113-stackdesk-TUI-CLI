@@ -217,6 +217,8 @@ void testTuiFrame(const fs::path& folder) {
     check(catalog.find("Search") != std::string::npos, "TUI catalog frame has the search box");
     check(catalog.find("(Shift + Up)") != std::string::npos,
           "TUI catalog search row shows the Shift+Up hint");
+    check(catalog.find("(Shift + Down)") != std::string::npos,
+          "TUI catalog action bar shows the Shift+Down hint");
     check(catalog.find("Reservations") != std::string::npos, "TUI frame has the section menu");
     const std::string reservations = app.renderTuiFrame(110, 34, 4);
     check(reservations.find("search title, author, id or topic") != std::string::npos,

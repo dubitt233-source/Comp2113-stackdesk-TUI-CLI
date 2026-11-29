@@ -1,8 +1,8 @@
 # StackDesk System Testing Report
 
-The terminal desk passed **77 of 77** automated checks on Linux with GCC 13 and the
+The terminal desk passed **78 of 78** automated checks on Linux with GCC 13 and the
 `-std=c++17 -pedantic-errors` flags. The 39 existing domain checks are unchanged;
-thirty-four headless TUI checks cover the overview dashboard and the circulation register,
+thirty-five headless TUI checks cover the overview dashboard and the circulation register,
 and four lock-lifecycle checks cover the database lock. The test
 suite is itself a
 C++ program (`tests/run_tests.cpp`) linked against the same library objects as the
@@ -13,7 +13,7 @@ make test
 ~~~
 
 The counts were confirmed on Ubuntu 24.04.1 (WSL2) with g++ 13.3.0 and re-run on
-Windows/MinGW with g++ 15.2.0; both builds reported `77 passed, 0 failed`.
+Windows/MinGW with g++ 15.2.0; both builds reported `78 passed, 0 failed`.
 
 ## Test strategy
 
@@ -145,7 +145,7 @@ A missing primary with a backup present is refused instead of starting empty.
 
 ### TUI frame checks (headless, part of `make test`)
 
-These thirty-four checks render `App::renderTuiFrame(width, 34, section, filter)` from a
+These thirty-five checks render `App::renderTuiFrame(width, 34, section, filter)` from a
 seeded temporary database. Nothing is displayed and no key is pressed.
 
 | Check | Expected behaviour |
@@ -157,6 +157,7 @@ seeded temporary database. Nothing is displayed and no key is pressed.
 | TUI frame is a full screen | The rendered frame is longer than 1,500 characters, so the layout filled the 110x34 screen. |
 | TUI catalog frame has the search box | The catalog frame contains `Search`. |
 | TUI catalog search row shows the Shift+Up hint | The catalog search row contains `(Shift + Up)`. |
+| TUI catalog action bar shows the Shift+Down hint | The catalog action bar contains `(Shift + Down)`. |
 | TUI frame has the section menu | The frame contains `Reservations`, proving the sidebar is drawn. |
 | TUI reservations frame has the search box | The reservations frame contains the `search title, author, id or topic` placeholder. |
 | TUI reservations search row shows the Shift+Up hint | The reservations search row contains `(Shift + Up)`. |
@@ -215,7 +216,8 @@ walk, with `Left` reversing out to the section menu, `Left`/`Right` stepping out
 search box at its text edges, and `Up`/`Down` stepping into the records); the
 record search box filtering the current tab by book title, book id and reader name; the
 Shift+Up shortcut focusing the search box on each list page; Shift+Left returning to the
-section menu from each page, including while the cursor is inside a search box; the
+section menu from each page, including while the cursor is inside a search box; Shift+Down
+jumping to the first button of each page's action bar; the
 reservations search box filtering the title list by title, author, id and topic, the
 queue hint remaining below the buttons, the queue table showing `Full Name (ID)` with
 the status column clear to its right, and the Users loan history folding its Currently
@@ -243,17 +245,17 @@ the same layout is asserted deterministically by the frame checks above.
 
 ## Results
 
-All 77 checks passed:
+All 78 checks passed:
 
 ~~~
 $ make test
-77 passed, 0 failed
+78 passed, 0 failed
 ~~~
 
 The build is warning-free under `-std=c++17 -pedantic-errors -I. -O2 -Wall -Wextra
 -Wpedantic` (with `-pthread` added for the TUI translation unit and the final link) on
 Ubuntu 24.04.1 with g++ 13.3.0. The vendored header is addressed by its
-repository-relative path, so no extra include flag is needed. The 39 domain, thirty-four
-TUI and four lock checks also reported `77 passed, 0 failed` on Windows/MinGW g++ 15.2.0,
+repository-relative path, so no extra include flag is needed. The 39 domain, thirty-five
+TUI and four lock checks also reported `78 passed, 0 failed` on Windows/MinGW g++ 15.2.0,
 where only the third-party translation unit relaxes `-pedantic-errors` to work around the
 vendored header's `NOMINMAX` redefinition.

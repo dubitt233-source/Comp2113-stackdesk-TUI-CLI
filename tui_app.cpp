@@ -79,6 +79,12 @@ bool isShiftLeft(const Event& event) {
     return event == shiftLeft;
 }
 
+// Shift+Down (CSI 1;2B) jumps to the first button of the page's action bar.
+bool isShiftDown(const Event& event) {
+    static const Event shiftDown = Event::Special("\x1b[1;2B");
+    return event == shiftDown;
+}
+
 // Shorten a cell to fit a fixed column without breaking the table layout.
 std::string shortText(const std::string& text, std::size_t limit) {
     if (text.size() <= limit) return text;
@@ -209,6 +215,9 @@ struct Ui {
     Component helpClose;
     Component sidebar;
     Component content;
+
+    // First button of the action bar on each section, used by Shift+Down.
+    std::array<Component, 6> pageActionStarts;
 
     // Final check shown after a borrow/return/renew/reserve/cancel form is
     // submitted, before the action is actually applied.
@@ -1734,6 +1743,12 @@ Element overviewPolicies(const Ui& ui) {
     return vbox({row("STUDENT", student), row("FACULTY", faculty)});
 }
 
+// Bottom action bar with the Shift+Down hint pushed to the bottom-right corner.
+Element actionBar(const Component& actions) {
+    return hbox({actions->Render(), filler(),
+                 text(" (Shift + Down)") | color(Color::Yellow)});
+}
+
 Element overviewBody(const Ui& ui, const Component& actions) {
     long long copies = 0;
     long long available = 0;
@@ -1797,7 +1812,7 @@ Element overviewBody(const Ui& ui, const Component& actions) {
         }) | border | flex_grow_factor(2),
     }) | flex);
     body.push_back(separator());
-    body.push_back(actions->Render());
+    body.push_back(actionBar(actions));
     return vbox(std::move(body)) | flex;
 }
 
@@ -1816,6 +1831,7 @@ Component buildOverview(Ui& ui) {
                                   boxButton());
     auto actions = Container::Horizontal({newLoan, addBook, addUser,
                                           openCatalog, openCirculation});
+    ui.pageActionStarts[0] = newLoan;
     return Renderer(actions, [u, actions] { return overviewBody(*u, actions); });
 }
 
@@ -1848,6 +1864,7 @@ Component buildCatalog(Ui& ui) {
         openTopicsForm(*u, catalogBookId(*u));
     }, boxButton()), admin);
     auto actions = Container::Horizontal({borrow, reserve, editBook, editTopics, clear});
+    ui.pageActionStarts[1] = borrow;
     MenuOption catalogOption = MenuOption::Vertical();
     catalogOption.on_enter = [u] {
         refreshCatalog(*u);
@@ -1872,7 +1889,7 @@ Component buildCatalog(Ui& ui) {
                    hbox({u->bookMenu->Render() | border | size(WIDTH, EQUAL, kListWidth),
                          catalogDetail(*u, book) | border | flex}) | flex,
                    separator(),
-                   actions->Render(),
+                   actionBar(actions),
                }) | flex;
     });
 }
@@ -1906,6 +1923,7 @@ Component buildUsers(Ui& ui) {
         openEditUserForm(*u, selectedUserId(*u));
     }, boxButton()), admin);
     auto actions = Container::Horizontal({borrowBook, giveBack, renew, edit, add});
+    ui.pageActionStarts[2] = borrowBook;
     MenuOption userOption = MenuOption::Vertical();
     userOption.on_enter = [u] {
         refreshUsers(*u);
@@ -1974,7 +1992,7 @@ Component buildUsers(Ui& ui) {
                    hbox({u->userMenu->Render() | border | size(WIDTH, EQUAL, kListWidth),
                          userDetail(*u, user) | border | flex}) | flex,
                    separator(),
-                   actions->Render(),
+                   actionBar(actions),
                }) | flex;
     });
 }
@@ -2041,6 +2059,7 @@ Component buildCirculation(Ui& ui) {
     auto resetTime = Maybe(resetTimeButton, admin);
     auto actions = Container::Horizontal({borrow, giveBack, renew, setDate,
                                           resetTime});
+    ui.pageActionStarts[3] = borrow;
 
     // Group titles of the Active view are foldable buttons, like the collapsible
     // groups of the Web UI register.
@@ -2324,7 +2343,7 @@ Component buildCirculation(Ui& ui) {
         }
         body.push_back(vbox(std::move(table)) | border | flex);
         body.push_back(separator());
-        body.push_back(actions->Render());
+        body.push_back(actionBar(actions));
         body.push_back(text(orderNote) | dim);
         body.push_back(text("←/→: filter/action buttons (← from Active returns to the menu)    ↑/↓: records    Tab: buttons/search") | dim);
         return vbox(std::move(body)) | flex;
@@ -2347,6 +2366,7 @@ Component buildReservations(Ui& ui) {
         openCancelHoldForm(*u, holdBookId(*u));
     }, boxButton());
     auto actions = Container::Horizontal({join, cancel});
+    ui.pageActionStarts[4] = join;
     MenuOption holdOption = MenuOption::Vertical();
     holdOption.on_enter = [u] {
         refreshHolds(*u);
@@ -2371,7 +2391,7 @@ Component buildReservations(Ui& ui) {
                                  size(WIDTH, EQUAL, kListWidth),
                              holdDetail(*u, book) | border | flex}) | flex);
         body.push_back(separator());
-        body.push_back(actions->Render());
+        body.push_back(actionBar(actions));
         body.push_back(text("Pick a title to see its FIFO reservation queue.") | dim);
         return vbox(std::move(body)) | flex;
     });
@@ -2387,6 +2407,7 @@ Component buildReports(Ui& ui) {
     auto inventory = Button("Inventory CSV", [u] { exportInventoryReport(*u); },
                             boxButton());
     auto actions = Container::Horizontal({oneUser, allUsers, inventory});
+    ui.pageActionStarts[5] = oneUser;
     Component bar = focusSwitch(actions,
                                 [u] { u->reportPathInput->TakeFocus(); },
                                 [u] { u->reportPathInput->TakeFocus(); });
@@ -2398,7 +2419,7 @@ Component buildReports(Ui& ui) {
         body.push_back(separator());
         body.push_back(hbox({text("File path  "), u->reportPathInput->Render() | flex}));
         body.push_back(separator());
-        body.push_back(actions->Render());
+        body.push_back(actionBar(actions));
         body.push_back(separator());
         if (u->reportMessage.empty())
             body.push_back(text("No report exported yet.") | dim);
@@ -2588,6 +2609,7 @@ Component buildHelp(Ui& ui) {
         body.push_back(text("Up / Down        move in the current list or menu"));
         body.push_back(text("Shift+Up         focus the page search box on list pages"));
         body.push_back(text("Shift+Left       jump back to the section menu"));
+        body.push_back(text("Shift+Down       jump to the page action bar"));
         body.push_back(text("Tab / Shift-Tab  move between controls in the current panel"));
         body.push_back(text("Left / Right     move between the section menu and the panel"));
         body.push_back(text("Enter            open the highlighted section or press a button"));
@@ -2687,6 +2709,20 @@ Component buildRoot(Ui& ui) {
             }
             if (u->sidebarMenu) {
                 u->sidebarMenu->TakeFocus();
+                return true;
+            }
+            return false;
+        }
+        // Shift+Down jumps to the first button of the current action bar.
+        if (isShiftDown(event)) {
+            if (u->formOpen || u->confirmOpen || u->helpOpen ||
+                u->recordActionOpen) {
+                return false;
+            }
+            Component first = u->pageActionStarts[static_cast<std::size_t>(
+                clampTo(u->section, 0, 5))];
+            if (first) {
+                first->TakeFocus();
                 return true;
             }
             return false;
