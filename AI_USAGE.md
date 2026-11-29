@@ -161,3 +161,5 @@ pass and the build stays warning-free under `-Wall -Wextra -Wpedantic` with
   action row, and let Up/Down step back into the records from either row."
 - "Change the Circulation walk to a single sequence: Active, Recent, Returned, Borrow,
   Return, Renew; Left reverses it and finally leaves the panel back to the menu."
+- "Add a Search Record box in the same top row as Active/Recent/Returned, at the right,
+  that filters the records of the current tab by book or reader id/name."

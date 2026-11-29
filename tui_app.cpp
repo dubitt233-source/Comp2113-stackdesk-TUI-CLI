@@ -108,6 +108,7 @@ struct Ui {
     int userSelected = 0;
 
     LoanFilter loanFilter = LoanFilter::Active;
+    std::string circulationSearch;
     bool overdueOpen = true;
     bool onLoanOpen = true;
     int loanGroup = 0;  // last focused Active group: 0 overdue, 1 on loan
@@ -170,6 +171,7 @@ struct Ui {
     Component returnedMenu;
     Component overdueHeaderButton;
     Component onLoanHeaderButton;
+    Component recordSearchInput;
     Component holdMenu;
     Component reportPathInput;
     Component sidebarMenu;
@@ -354,13 +356,25 @@ std::string loanHeaderLine() {
            loanCell("Status", kLoanStatusWidth);
 }
 
+// The register search matches the book id/title and the reader id/name.
+bool loanMatchesSearch(const Ui& ui, const LoanRow& row, const std::string& term) {
+    if (term.empty()) return true;
+    const std::string hay = lowerAscii(row.book) + " " +
+                            lowerAscii(bookTitleOf(ui, row.book)) + " " +
+                            lowerAscii(row.user) + " " +
+                            lowerAscii(readerNameOf(ui, row.user));
+    return hay.find(lowerAscii(term)) != std::string::npos;
+}
+
 void refreshLoans(Ui& ui) {
     const std::vector<LoanRow> rows = allLoans(ui.state);
+    const std::string term = trimText(ui.circulationSearch);
     ui.overdueRows.clear();
     ui.onLoanRows.clear();
     ui.recentRows.clear();
     ui.returnedRows.clear();
     for (const LoanRow& row : rows) {
+        if (!loanMatchesSearch(ui, row, term)) continue;
         if (row.closed) {
             ui.returnedRows.push_back(row);
         } else {
@@ -1360,7 +1374,18 @@ Component buildCirculation(Ui& ui) {
     auto returnedTab =
         Button("Returned", [u] { u->loanFilter = LoanFilter::Returned; },
                filterButton(u, LoanFilter::Returned));
-    auto tabs = Container::Horizontal({activeTab, recentTab, returnedTab});
+    // The three filter buttons and the record search share the top row.
+    InputOption searchOption = InputOption::Default();
+    searchOption.multiline = false;
+    searchOption.on_change = [u] {
+        u->overdueSelected = 0;
+        u->onLoanSelected = 0;
+        u->recentSelected = 0;
+        u->returnedSelected = 0;
+    };
+    ui.recordSearchInput = Input(&ui.circulationSearch, "book or reader", searchOption);
+    auto topRow = Container::Horizontal({activeTab, recentTab, returnedTab,
+                                         ui.recordSearchInput});
     auto borrow = Button("Borrow", [u] { openBorrowForm(*u, ""); },
                          boxButton());
     auto giveBackButton = Button("Return", [u] {
@@ -1422,19 +1447,19 @@ Component buildCirculation(Ui& ui) {
 
     ui.overdueMenu = focusSwitch(Menu(&ui.overdueLabels, &ui.overdueSelected, overdueOption),
                                  [actions] { actions->TakeFocus(); },
-                                 [tabs] { tabs->TakeFocus(); });
+                                 [activeTab] { activeTab->TakeFocus(); });
     ui.onLoanMenu = focusSwitch(Menu(&ui.onLoanLabels, &ui.onLoanSelected, onLoanOption),
                                 [actions] { actions->TakeFocus(); },
-                                [tabs] { tabs->TakeFocus(); });
+                                [activeTab] { activeTab->TakeFocus(); });
     ui.recentMenu = focusSwitch(Menu(&ui.recentLabels, &ui.recentSelected, recentOption),
                                 [actions] { actions->TakeFocus(); },
-                                [tabs] { tabs->TakeFocus(); });
+                                [activeTab] { activeTab->TakeFocus(); });
     ui.returnedMenu = focusSwitch(Menu(&ui.returnedLabels, &ui.returnedSelected),
                                   [actions] { actions->TakeFocus(); },
-                                  [tabs] { tabs->TakeFocus(); });
+                                  [activeTab] { activeTab->TakeFocus(); });
 
     auto focus = Container::Vertical({
-        tabs,
+        topRow,
         // The two group titles stay visible (with a count of 0) even when empty.
         Maybe(ui.overdueHeaderButton, [u] {
             return u->loanFilter == LoanFilter::Active;
@@ -1502,6 +1527,11 @@ Component buildCirculation(Ui& ui) {
         [u, activeTab, recentTab, returnedTab, borrow, giveBackButton,
          renewButton, setDateButton, firstRecord,
          lastRecord](Event event) {
+            // While the search box is focused, the arrow keys edit the text.
+            if (u->recordSearchInput->Focused() &&
+                (event == Event::ArrowLeft || event == Event::ArrowRight)) {
+                return false;
+            }
             std::vector<Component> stops{activeTab, recentTab, returnedTab, borrow};
             if (u->loanFilter != LoanFilter::Returned) {
                 stops.push_back(giveBackButton);
@@ -1548,8 +1578,9 @@ Component buildCirculation(Ui& ui) {
             }
             return false;
         });
-    return Renderer(navigation, [u, actions, tabs] {
+    return Renderer(navigation, [u, actions, activeTab, recentTab, returnedTab] {
         refreshLoans(*u);
+        const bool searching = !trimText(u->circulationSearch).empty();
         // Remember which Active group the keyboard was last in, so the Return
         // and Renew buttons act on the row the reader was looking at.
         if (u->overdueMenu->Focused()) u->loanGroup = 0;
@@ -1561,7 +1592,12 @@ Component buildCirculation(Ui& ui) {
         const int onLoanCount = static_cast<int>(u->onLoanRows.size());
         const int returnedCount = static_cast<int>(u->returnedRows.size());
         Elements body;
-        body.push_back(hbox({text("Show  "), tabs->Render()}));
+        body.push_back(hbox({
+            text("Show  "),
+            activeTab->Render(), text(" "), recentTab->Render(), text(" "),
+            returnedTab->Render(),
+            text("   Search "), u->recordSearchInput->Render() | flex,
+        }));
         body.push_back(hbox({
             text("Active " + std::to_string(activeCount)) | bold,
             text("   Overdue " + std::to_string(overdueCount)) |
@@ -1595,19 +1631,23 @@ Component buildCirculation(Ui& ui) {
                     table.push_back(u->onLoanMenu->Render());
             }
             if (u->overdueRows.empty() && u->onLoanRows.empty())
-                table.push_back(text("No active loans. Use Borrow to check a title out.") | dim);
+                table.push_back(text(searching
+                                         ? "No active loans match the search."
+                                         : "No active loans. Use Borrow to check a title out.") | dim);
         } else if (u->loanFilter == LoanFilter::Recent) {
             orderNote = "Newest borrow first; same-day loans with the later "
                         "checkout on top. Enter on a row opens Return/Renew.";
             if (u->recentRows.empty())
-                table.push_back(text("No loans are currently on loan.") | dim);
+                table.push_back(text(searching ? "No recent loans match the search."
+                                               : "No loans are currently on loan.") | dim);
             else
                 table.push_back(u->recentMenu->Render());
         } else {
             orderNote = "Newest return first; same-day returns with the later "
                         "return on top.";
             if (u->returnedRows.empty())
-                table.push_back(text("No loans have been returned yet.") | dim);
+                table.push_back(text(searching ? "No returned loans match the search."
+                                               : "No loans have been returned yet.") | dim);
             else
                 table.push_back(u->returnedMenu->Render());
         }
@@ -1615,7 +1655,7 @@ Component buildCirculation(Ui& ui) {
         body.push_back(separator());
         body.push_back(actions->Render());
         body.push_back(text(orderNote) | dim);
-        body.push_back(text("←/→: walk the filter and action buttons (← from Active returns to the menu)    ↑/↓: records") | dim);
+        body.push_back(text("←/→: filter/action buttons (← from Active returns to the menu)    ↑/↓: records    Tab: buttons/search") | dim);
         return vbox(std::move(body)) | flex;
     });
 }

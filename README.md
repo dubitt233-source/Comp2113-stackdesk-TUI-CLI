@@ -152,7 +152,7 @@ a terminal, and the Makefile supplies the include path and the threading flag.
 | Overview     | Web-UI-style dashboard: four metric cards (catalog titles, available copies, active loans with the overdue note, ready for pickup with the waiting count), catalog at a glance, pickup queue, loan policies, and quick actions (New loan, Add book/user for admin, open Catalog/Circulation). |
 | Catalog      | Searchable book table with copies, copies left, copies on loan and queue length. A detail view shows the brief, topics and the reservation queue, and offers borrow/reserve; admin can edit the book and its topics. |
 | Users        | Searchable user table with tier and open/overdue counts. A detail view shows the loan history and offers borrow/return/renew; admin can edit the user.                                                              |
-| Circulation  | Loan register showing the book title, reader name, borrowed date, due date and a one-line status such as `5d overdue`, `due in 9d` or `returned 2026-11-20`. Filter buttons **Active** / **Recent** / **Returned**: Active has foldable *Overdue* and *On loan* groups (overdue first, oldest due date, then on loan due soonest); Recent sorts newest borrow first, with a later same-day checkout on top; Returned sorts newest return first, with a later same-day return on top. Borrow, return, renew, and (admin) set the desk date. |
+| Circulation  | Loan register showing the book title, reader name, borrowed date, due date and a one-line status such as `5d overdue`, `due in 9d` or `returned 2026-11-20`. A record search box sits at the right of the filter row and narrows the current tab by book or reader id/name. Filter buttons **Active** / **Recent** / **Returned**: Active has foldable *Overdue* and *On loan* groups (overdue first, oldest due date, then on loan due soonest); Recent sorts newest borrow first, with a later same-day checkout on top; Returned sorts newest return first, with a later same-day return on top. Borrow, return, renew, and (admin) set the desk date. |
 | Reservations | A title's FIFO queue, position and pickup promise; join or cancel a reservation.                                                                                                                                     |
 | Reports      | Export a CSV report for one user, for all users, or an inventory/queue summary.                                                                                                                                      |
 
@@ -207,7 +207,10 @@ The Circulation panel is walked with `Left`/`Right`: `Active` → `Recent` → `
 `Borrow` → `Return` → `Renew` (then `Set desk date` in Admin mode), wrapping back to
 `Active` after the last button. `Left` reverses the walk and, from `Active`, returns to the
 section menu. `Up`/`Down` step from the filter row or the action row into the loan records
-(first row from the top, last row from the bottom).
+(first row from the top, last row from the bottom). The record search box at the right of
+the filter row is reached with `Tab`; while it is focused the arrow keys edit the text, and
+typing narrows the records of the current tab by book or reader id/name. Clearing the box
+restores the full record list.
 
 ## How the code meets the technical requirements
 

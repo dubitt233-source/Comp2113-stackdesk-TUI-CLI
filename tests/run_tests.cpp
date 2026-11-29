@@ -256,6 +256,8 @@ void testTuiCirculation(const fs::path& folder) {
               frame.find("Recent") != std::string::npos &&
               frame.find("Returned") != std::string::npos,
           "circulation frame has the Active/Recent/Returned buttons");
+    check(frame.find("book or reader") != std::string::npos,
+          "circulation frame has the record search box");
     check(frame.find("Overdue · 1") != std::string::npos &&
               frame.find("On loan · 1") != std::string::npos,
           "circulation Active view has foldable Overdue and On loan groups");

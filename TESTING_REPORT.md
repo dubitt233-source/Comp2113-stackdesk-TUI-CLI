@@ -1,8 +1,8 @@
 # StackDesk System Testing Report
 
-The terminal desk passed **62 of 62** automated checks on Linux with GCC 13 and the
+The terminal desk passed **63 of 63** automated checks on Linux with GCC 13 and the
 `-std=c++17 -pedantic-errors` flags. The 39 existing domain checks are unchanged;
-nineteen headless TUI checks cover the overview dashboard and the circulation register,
+twenty headless TUI checks cover the overview dashboard and the circulation register,
 and four lock-lifecycle checks cover the database lock. The test
 suite is itself a
 C++ program (`tests/run_tests.cpp`) linked against the same library objects as the
@@ -13,7 +13,7 @@ make test
 ~~~
 
 The counts were confirmed on Ubuntu 24.04.1 (WSL2) with g++ 13.3.0 and re-run on
-Windows/MinGW with g++ 15.2.0; both builds reported `62 passed, 0 failed`.
+Windows/MinGW with g++ 15.2.0; both builds reported `63 passed, 0 failed`.
 
 ## Test strategy
 
@@ -145,7 +145,7 @@ A missing primary with a backup present is refused instead of starting empty.
 
 ### TUI frame checks (headless, part of `make test`)
 
-These nineteen checks render `App::renderTuiFrame(width, 34, section, filter)` from a
+These twenty checks render `App::renderTuiFrame(width, 34, section, filter)` from a
 seeded temporary database. Nothing is displayed and no key is pressed.
 
 | Check | Expected behaviour |
@@ -162,6 +162,7 @@ seeded temporary database. Nothing is displayed and no key is pressed.
 | circulation frame sorts overdue before on-time loans | The `5d overdue` row appears before a `due in 9d` row. |
 | circulation frame shows names instead of ids | The raw id `BK532` does not appear on the circulation screen. |
 | circulation frame has the Active/Recent/Returned buttons | The three filter button labels are in the frame. |
+| circulation frame has the record search box | The search placeholder `book or reader` is in the top row. |
 | circulation Active view has foldable Overdue and On loan groups | The group titles read `Overdue · 1` and `On loan · 1`. |
 | circulation Recent view explains its ordering | The Recent view prints the borrow-date ordering note. |
 | circulation Recent view puts a later same-day checkout on top | Two loans borrowed on the same day place the later `Database Design` checkout before `Data Structures`. |
@@ -194,7 +195,8 @@ the highlight and `Enter` takes the record); the same dialog opened from the Use
 `Borrow book` button; the reader-first Return/Renew dialogs with their open-loan note; the
 loan-action popup opened by `Enter` on an Active/Recent row; the Circulation arrow
 navigation (a linear `Active`→`Recent`→`Returned`→`Borrow`→`Return`→`Renew` walk, with
-`Left` reversing out to the section menu and `Up`/`Down` stepping into the records); an
+`Left` reversing out to the section menu and `Up`/`Down` stepping into the records); the
+record search box filtering the current tab by book title, book id and reader name; an
 admin add-book through the overview form; an all-users CSV export from the Reports
 screen; and the piped fallback to the line-based menu. The
 harness is not part of the repository because the submission is C++ and a `Makefile` only;
@@ -202,7 +204,7 @@ the same layout is asserted deterministically by the frame checks above.
 
 ## Results
 
-All 62 checks passed:
+All 63 checks passed:
 
 ~~~
 $ make test
@@ -212,7 +214,7 @@ $ make test
 The build is warning-free under `-std=c++17 -pedantic-errors -I. -O2 -Wall -Wextra
 -Wpedantic` (with `-pthread` added for the TUI translation unit and the final link) on
 Ubuntu 24.04.1 with g++ 13.3.0. The vendored header is addressed by its
-repository-relative path, so no extra include flag is needed. The 39 domain, nineteen
-TUI and four lock checks also reported `62 passed, 0 failed` on Windows/MinGW g++ 15.2.0,
+repository-relative path, so no extra include flag is needed. The 39 domain, twenty
+TUI and four lock checks also reported `63 passed, 0 failed` on Windows/MinGW g++ 15.2.0,
 where only the third-party translation unit relaxes `-pedantic-errors` to work around the
 vendored header's `NOMINMAX` redefinition.

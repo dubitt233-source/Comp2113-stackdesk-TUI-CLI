@@ -383,7 +383,15 @@ current list of stops: the three filter buttons followed by the visible action b
 one and leaving to the sidebar from the first; `Up`/`Down` focus the first or last record
 menu after setting its selected index. Returning `false` for everything else leaves `Tab`
 and the normal `Menu` arrow handling untouched, which is why the behaviours compose without
-special cases inside the widgets.
+special cases inside the widgets. The same handler returns `false` for `Left`/`Right` when
+the record search box is focused, so those keys keep editing the text instead of walking
+the buttons.
+
+The record search is a plain `Input` in the same `Container::Horizontal` as the filter
+buttons, so `Tab` reaches it after `Returned`. `refreshLoans` reads the search text and
+drops rows whose book id/title and reader id/name do not contain it; because every count
+and group label is derived from those filtered vectors, the whole register follows the
+search without a second code path.
 
 The wrapper in the snippet above is created for every slot at start-up, and the
 `PickerKind` test happens when the event arrives. That detail matters: checking the kind
