@@ -1643,10 +1643,10 @@ Element userDetail(const Ui& ui, const UserRow* user) {
                 text("... " + std::to_string(reservationRows.size() - shown) +
                      " more") | dim);
     }
-    // Current reservation now sits directly below the loan history, with no
-    // vertical separator between the two areas.
+    // Current reservation sits directly below the loan history, separated by a
+    // horizontal rule so the two areas are easy to tell apart.
     for (Element& element : loanBox) body.push_back(std::move(element));
-    body.push_back(text(""));
+    body.push_back(separator());
     for (Element& element : reservationBox) body.push_back(std::move(element));
     return vbox(std::move(body));
 }

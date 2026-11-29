@@ -238,3 +238,4 @@ pass and the build stays warning-free under `-Wall -Wextra -Wpedantic` with
   date; make sure it stays within C++ and the Makefile only."
 - "Add Shift+Down to jump to the first button of the bottom action bar on every page, and show an orange (Shift + Down) hint in its bottom-right corner."
 - "Move Current reservation and its table below the two foldable loan groups, and remove the vertical separator that split the Users detail into two halves."
+- "Put a line above Current reservation in the Users detail so it is clearly separate from the foldable loan groups."
