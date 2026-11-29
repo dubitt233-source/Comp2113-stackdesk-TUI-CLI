@@ -1617,7 +1617,10 @@ Element userDetail(const Ui& ui, const UserRow* user) {
                     text(tui::padRight("", 11)),
                     text(tui::padRight("", 11)),
                     text(tui::padRight("", 4)),
-                    text(tui::padRight(std::to_string(reservations[i].second), 19)) |
+                    text(tui::padRight(
+                             "queue position " +
+                                 std::to_string(reservations[i].second),
+                             19)) |
                         color(Color::Magenta),
                 }));
             }

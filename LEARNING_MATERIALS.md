@@ -376,7 +376,7 @@ history reuses exactly the same pattern: two ASCII header buttons owned by the `
 open/closed flag each, one shared column row above them, and the history split into open
 and closed rows before either group is rendered. The same detail pane renders a third
 foldable group, Current reservation, above the loan groups; its rows use only the Book and
-Status cells of the shared header, the latter showing the reader's queue position.
+Status cells of the shared header, the latter showing queue position N.
 
 Return and Renew use the same dialog as Borrow: Book first, User second. Their `openForm`
 call installs a `formNote` callback, so the dialog renderer recomputes a line after every

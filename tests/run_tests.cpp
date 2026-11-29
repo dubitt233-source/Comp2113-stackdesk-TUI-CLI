@@ -350,6 +350,8 @@ void testTuiUserHistory(const fs::path& folder) {
           "the reservation rows use the shared Status column");
     check(frame.find("BK532") != std::string::npos,
           "the reservation group lists the reserved book id");
+    check(frame.find("queue position 2") != std::string::npos,
+          "the reservation Status column spells out the queue position");
 }
 }
 

@@ -1,8 +1,8 @@
 # StackDesk System Testing Report
 
-The terminal desk passed **78 of 78** automated checks on Linux with GCC 13 and the
+The terminal desk passed **79 of 79** automated checks on Linux with GCC 13 and the
 `-std=c++17 -pedantic-errors` flags. The 39 existing domain checks are unchanged;
-thirty-five headless TUI checks cover the overview dashboard and the circulation register,
+thirty-six headless TUI checks cover the overview dashboard and the circulation register,
 and four lock-lifecycle checks cover the database lock. The test
 suite is itself a
 C++ program (`tests/run_tests.cpp`) linked against the same library objects as the
@@ -13,7 +13,7 @@ make test
 ~~~
 
 The counts were confirmed on Ubuntu 24.04.1 (WSL2) with g++ 13.3.0 and re-run on
-Windows/MinGW with g++ 15.2.0; both builds reported `78 passed, 0 failed`.
+Windows/MinGW with g++ 15.2.0; both builds reported `79 passed, 0 failed`.
 
 ## Test strategy
 
@@ -145,7 +145,7 @@ A missing primary with a backup present is refused instead of starting empty.
 
 ### TUI frame checks (headless, part of `make test`)
 
-These thirty-five checks render `App::renderTuiFrame(width, 34, section, filter)` from a
+These thirty-six checks render `App::renderTuiFrame(width, 34, section, filter)` from a
 seeded temporary database. Nothing is displayed and no key is pressed.
 
 | Check | Expected behaviour |
@@ -183,8 +183,9 @@ seeded temporary database. Nothing is displayed and no key is pressed.
 | users loan history has a foldable Past loans group | The detail renders `Past loans · 1` as a separate group header. |
 | users loan history prints the column labels only once | `Borrowed` appears once, above both groups, instead of once per group. |
 | users detail has a foldable Current reservation group | The detail renders `Current reservation · 1` as the first foldable group. |
-| the reservation rows use the shared Status column | `Current Position` no longer appears; the queue position sits in Status. |
+| the reservation rows use the shared Status column | `Current Position` no longer appears; Status reads `queue position N`. |
 | the reservation group lists the reserved book id | The reader's reserved book id (e.g. `BK532`) appears in the group. |
+| the reservation Status column spells out the queue position | Status reads `queue position 2`. |
 
 ### Lock lifecycle checks (part of `make test`)
 
@@ -223,7 +224,7 @@ queue hint remaining below the buttons, the queue table showing `Full Name (ID)`
 the status column clear to its right, and the Users loan history folding its Currently
 borrowed and Past loans groups independently under one shared column header, and the
 Users detail with three foldable groups (Current reservation first, with its book id and
-queue position in the shared Book/Status columns, then Currently borrowed and Past loans);
+queue position N in the shared Status column, then Currently borrowed and Past loans);
 the semantic colour pass (red for overdue and 0 available, amber for loans due within two
 days, green for available/ready, magenta for queue positions) checked in the rendered ANSI
 output; Reset Time returning the
@@ -246,17 +247,17 @@ the same layout is asserted deterministically by the frame checks above.
 
 ## Results
 
-All 78 checks passed:
+All 79 checks passed:
 
 ~~~
 $ make test
-78 passed, 0 failed
+79 passed, 0 failed
 ~~~
 
 The build is warning-free under `-std=c++17 -pedantic-errors -I. -O2 -Wall -Wextra
 -Wpedantic` (with `-pthread` added for the TUI translation unit and the final link) on
 Ubuntu 24.04.1 with g++ 13.3.0. The vendored header is addressed by its
-repository-relative path, so no extra include flag is needed. The 39 domain, thirty-five
-TUI and four lock checks also reported `78 passed, 0 failed` on Windows/MinGW g++ 15.2.0,
+repository-relative path, so no extra include flag is needed. The 39 domain, thirty-six
+TUI and four lock checks also reported `79 passed, 0 failed` on Windows/MinGW g++ 15.2.0,
 where only the third-party translation unit relaxes `-pedantic-errors` to work around the
 vendored header's `NOMINMAX` redefinition.

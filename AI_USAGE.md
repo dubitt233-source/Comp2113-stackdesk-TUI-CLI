@@ -240,3 +240,4 @@ pass and the build stays warning-free under `-Wall -Wextra -Wpedantic` with
 - "Move Current reservation and its table below the two foldable loan groups, and remove the vertical separator that split the Users detail into two halves."
 - "Put a line above Current reservation in the Users detail so it is clearly separate from the foldable loan groups."
 - "Turn Current reservation into a third foldable group above Currently borrowed, with its rows using only Book and Status (the old position), ignoring Borrowed/Due/Rnw."
+- "In the Current reservation group of the Users detail, spell the Status as 'queue position N' instead of a bare number."
