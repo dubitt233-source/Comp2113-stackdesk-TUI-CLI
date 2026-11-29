@@ -191,10 +191,13 @@ startup and F10 quit; the help overlay opening and closing; the F2 role switch; 
 entered entirely through the modal form and written to the snapshot; the searchable Book
 and User fields of the Borrow dialog (typing narrows the suggestions, `Up`/`Down` moves
 the highlight and `Enter` takes the record); the same dialog opened from the Users screen
-`Borrow book` button; an admin add-book through the overview form; an all-users CSV export
-from the Reports screen; and the piped fallback to the line-based menu. The harness is not
-part of the repository because the submission is C++ and a `Makefile` only; the same
-layout is asserted deterministically by the frame checks above.
+`Borrow book` button; the reader-first Return/Renew dialogs with their open-loan note; the
+loan-action popup opened by `Enter` on an Active/Recent row; the Circulation arrow
+navigation (`Left`/`Right` between the filter and action rows, `Up`/`Down` into the
+records, `Tab` inside a row); an admin add-book through the overview form; an all-users
+CSV export from the Reports screen; and the piped fallback to the line-based menu. The
+harness is not part of the repository because the submission is C++ and a `Makefile` only;
+the same layout is asserted deterministically by the frame checks above.
 
 ## Results
 

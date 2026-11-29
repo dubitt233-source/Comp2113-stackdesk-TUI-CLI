@@ -375,6 +375,14 @@ open the matching form with the same values, which is why the two paths behave
 identically. The Returned view simply wraps the two bottom buttons in `Maybe`, so they
 disappear without any special-case event code.
 
+The register's arrow navigation is one more `CatchEvent`, this time wrapping the focus
+container rather than a child. Its handler sees the key before the widgets and uses
+`Focused()` to decide which box is active: `Left`/`Right` call `TakeFocus()` on the filter
+row or the action row, and `Up`/`Down` call `TakeFocus()` on the first or last record menu
+(after setting its selected index). Returning `false` for everything else leaves `Tab` and
+the normal `Menu` arrow handling untouched, which is why the two behaviours compose without
+special cases inside the widgets.
+
 The wrapper in the snippet above is created for every slot at start-up, and the
 `PickerKind` test happens when the event arrives. That detail matters: checking the kind
 while `buildForm` runs would always see `None`, because dialogs are opened later, so the

@@ -157,3 +157,5 @@ pass and the build stays warning-free under `-Wall -Wextra -Wpedantic` with
 - "In Return and Renew ask for the reader first and show which books that reader has on
   loan; let Enter on a register row pop up Return/Renew for that loan; hide Return and
   Renew on the Returned tab; and keep the Overdue/On loan group titles visible with 0."
+- "In Circulation make Right move from the records to the filter row and then to the
+  action row, and let Up/Down step back into the records from either row."

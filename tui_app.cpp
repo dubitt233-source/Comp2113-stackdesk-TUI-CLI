@@ -1453,7 +1453,74 @@ Component buildCirculation(Ui& ui) {
         Maybe(ui.returnedMenu, [u] { return u->loanFilter == LoanFilter::Returned; }),
         actions,
     });
-    return Renderer(focus, [u, actions, tabs] {
+    // Arrow navigation between the three visual boxes: Left/Right alternate
+    // between the filter row and the action row; Up/Down step into the records
+    // from whichever of the two boxes is focused.
+    const auto firstRecord = [u]() -> Component {
+        if (u->loanFilter == LoanFilter::Active) {
+            if (!u->overdueRows.empty() && u->overdueOpen) {
+                u->overdueSelected = 0;
+                return u->overdueMenu;
+            }
+            if (!u->onLoanRows.empty() && u->onLoanOpen) {
+                u->onLoanSelected = 0;
+                return u->onLoanMenu;
+            }
+            return u->overdueHeaderButton;  // the group titles are always shown
+        }
+        if (u->loanFilter == LoanFilter::Recent && !u->recentRows.empty()) {
+            u->recentSelected = 0;
+            return u->recentMenu;
+        }
+        if (u->loanFilter == LoanFilter::Returned && !u->returnedRows.empty()) {
+            u->returnedSelected = 0;
+            return u->returnedMenu;
+        }
+        return nullptr;
+    };
+    const auto lastRecord = [u]() -> Component {
+        if (u->loanFilter == LoanFilter::Active) {
+            if (!u->onLoanRows.empty() && u->onLoanOpen) {
+                u->onLoanSelected = static_cast<int>(u->onLoanRows.size()) - 1;
+                return u->onLoanMenu;
+            }
+            if (!u->overdueRows.empty() && u->overdueOpen) {
+                u->overdueSelected = static_cast<int>(u->overdueRows.size()) - 1;
+                return u->overdueMenu;
+            }
+            return u->onLoanHeaderButton;
+        }
+        if (u->loanFilter == LoanFilter::Recent)
+            return u->recentRows.empty() ? nullptr : u->recentMenu;
+        return u->returnedRows.empty() ? nullptr : u->returnedMenu;
+    };
+    auto navigation = CatchEvent(
+        focus, [u, tabs, actions, firstRecord, lastRecord](Event event) {
+            if (event == Event::ArrowRight || event == Event::ArrowLeft) {
+                if (tabs->Focused()) {
+                    actions->TakeFocus();
+                    return true;
+                }
+                if (actions->Focused()) {
+                    tabs->TakeFocus();
+                    return true;
+                }
+                tabs->TakeFocus();
+                return true;
+            }
+            if (event == Event::ArrowDown && tabs->Focused()) {
+                if (Component target = firstRecord()) target->TakeFocus();
+                else actions->TakeFocus();
+                return true;
+            }
+            if (event == Event::ArrowUp && actions->Focused()) {
+                if (Component target = lastRecord()) target->TakeFocus();
+                else tabs->TakeFocus();
+                return true;
+            }
+            return false;
+        });
+    return Renderer(navigation, [u, actions, tabs] {
         refreshLoans(*u);
         // Remember which Active group the keyboard was last in, so the Return
         // and Renew buttons act on the row the reader was looking at.
@@ -1520,6 +1587,7 @@ Component buildCirculation(Ui& ui) {
         body.push_back(separator());
         body.push_back(actions->Render());
         body.push_back(text(orderNote) | dim);
+        body.push_back(text("←/→: filter row or action row    ↑/↓: records    Tab: buttons inside a row") | dim);
         return vbox(std::move(body)) | flex;
     });
 }
