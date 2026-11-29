@@ -208,7 +208,8 @@ void testTuiFrame(const fs::path& folder) {
     App app(options);
     const std::string overview = app.renderTuiFrame(110, 34, 0);
     check(overview.find("StackDesk") != std::string::npos, "TUI overview frame has the header");
-    check(overview.find("Library totals") != std::string::npos, "TUI overview frame has the totals panel");
+    check(overview.find("Library overview") != std::string::npos, "TUI overview frame has the dashboard heading");
+    check(overview.find("Catalog titles") != std::string::npos, "TUI overview frame has the metric cards");
     check(overview.size() > 1500, "TUI frame is a full screen");
     const std::string catalog = app.renderTuiFrame(110, 34, 1);
     check(catalog.find("Search") != std::string::npos, "TUI catalog frame has the search box");
@@ -231,15 +232,17 @@ void testTuiCirculation(const fs::path& folder) {
         Storage storage(db);
         State s = storage.load(Date::parse("2026-11-01"));
         advanceDay(s, Date::parse("2026-11-20"));
+        returnBook(s, "BK101", "S01");  // late return on 2026-11-20
+        returnBook(s, "BK645", "F02");  // second return on the same day
         storage.save(s);
     }
     App::Options options;
     options.database = db.string();
     App app(options);
     const std::string frame = app.renderTuiFrame(120, 34, 3);
-    check(frame.find("Practical C++") != std::string::npos,
+    check(frame.find("Database Design") != std::string::npos,
           "circulation frame shows book titles");
-    check(frame.find("Alex Chan") != std::string::npos,
+    check(frame.find("Jamie Ho") != std::string::npos,
           "circulation frame shows reader names");
     check(frame.find("5d overdue") != std::string::npos,
           "circulation frame shows how many days a loan is overdue");
@@ -247,8 +250,33 @@ void testTuiCirculation(const fs::path& folder) {
     const std::size_t onTime = frame.find("due in 9d");
     check(late != std::string::npos && onTime != std::string::npos && late < onTime,
           "circulation frame sorts overdue before on-time loans");
-    check(frame.find("BK101") == std::string::npos,
+    check(frame.find("BK532") == std::string::npos,
           "circulation frame shows names instead of ids");
+    check(frame.find("Active") != std::string::npos &&
+              frame.find("Recent") != std::string::npos &&
+              frame.find("Returned") != std::string::npos,
+          "circulation frame has the Active/Recent/Returned buttons");
+    check(frame.find("Overdue · 1") != std::string::npos &&
+              frame.find("On loan · 1") != std::string::npos,
+          "circulation Active view has foldable Overdue and On loan groups");
+
+    const std::string recent = app.renderTuiFrame(120, 34, 3, 1);
+    check(recent.find("Newest borrow first") != std::string::npos,
+          "circulation Recent view explains its ordering");
+    const std::size_t recentLater = recent.find("Database Design");
+    const std::size_t recentEarlier = recent.find("Data Structures");
+    check(recentLater != std::string::npos && recentEarlier != std::string::npos &&
+              recentLater < recentEarlier,
+          "circulation Recent view puts a later same-day checkout on top");
+
+    const std::string returned = app.renderTuiFrame(120, 34, 3, 2);
+    check(returned.find("Newest return first") != std::string::npos,
+          "circulation Returned view explains its ordering");
+    const std::size_t returnedLater = returned.find("Operating Systems");
+    const std::size_t returnedEarlier = returned.find("Practical C++");
+    check(returnedLater != std::string::npos && returnedEarlier != std::string::npos &&
+              returnedLater < returnedEarlier,
+          "circulation Returned view puts a later same-day return on top");
 }
 }
 

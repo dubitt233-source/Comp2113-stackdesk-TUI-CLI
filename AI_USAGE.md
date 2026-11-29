@@ -46,6 +46,10 @@ Tools used:
 10. **A circulation register like the Web UI.** Showing titles and reader names instead
     of ids, both dates and a human status in one aligned table, ordered overdue first and
     then by due date, with regression checks on the rendered frame.
+11. **Register filters and a Web-UI overview.** Active/Recent/Returned buttons, foldable
+    overdue and on-loan groups with same-day tie ordering taken from the loan log, live
+    search fields on every dialog that asks for a book or reader, and a dashboard
+    overview with metric cards, catalog glance, pickup queue and loan policies.
 
 ## Critical reflection on verification
 
@@ -142,3 +146,7 @@ pass and the build stays warning-free under `-Wall -Wextra -Wpedantic` with
 - "Keep the TUI, but make Circulation read like the Web UI version: show the borrowed and
   due dates and the book title and reader name instead of ids, and sort the register the
   way the Web UI does."
+- "Turn the Active/Recent/Returned words into buttons, make the Overdue and On loan
+  groups foldable, put the later same-day borrow or return on top, reuse the search bars
+  in every dialog that asks for a book or reader, and give the overview a Web-UI-style
+  dashboard layout."

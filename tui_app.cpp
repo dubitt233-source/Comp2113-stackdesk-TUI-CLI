@@ -46,6 +46,10 @@ constexpr int kLoanStatusWidth = 19;
 // the label list under the field is rebuilt from the current search text.
 enum class PickerKind { None, Books, Users };
 
+// Which part of the loan register the Circulation screen shows. Active is split
+// into an overdue group and an on-loan group; the other two are single lists.
+enum class LoanFilter { Active, Recent, Returned };
+
 std::string trimText(const std::string& text) {
     const std::size_t first = text.find_first_not_of(" \t\r\n");
     if (first == std::string::npos) return "";
@@ -98,9 +102,24 @@ struct Ui {
     std::vector<UserRow> userRows;
     int userSelected = 0;
 
-    std::vector<std::string> loanLabels;
-    std::vector<LoanRow> loanRows;
-    int loanSelected = 0;
+    LoanFilter loanFilter = LoanFilter::Active;
+    bool overdueOpen = true;
+    bool onLoanOpen = true;
+    int loanGroup = 0;  // last focused Active group: 0 overdue, 1 on loan
+    std::vector<LoanRow> overdueRows;
+    std::vector<LoanRow> onLoanRows;
+    std::vector<LoanRow> recentRows;
+    std::vector<LoanRow> returnedRows;
+    std::vector<std::string> overdueLabels;
+    std::vector<std::string> onLoanLabels;
+    std::vector<std::string> recentLabels;
+    std::vector<std::string> returnedLabels;
+    int overdueSelected = 0;
+    int onLoanSelected = 0;
+    int recentSelected = 0;
+    int returnedSelected = 0;
+    std::string overdueHeaderLabel;
+    std::string onLoanHeaderLabel;
 
     std::vector<std::string> holdLabels;
     std::vector<std::string> holdIds;
@@ -137,7 +156,12 @@ struct Ui {
     Component bookMenu;
     Component userSearchInput;
     Component userMenu;
-    Component loanMenu;
+    Component overdueMenu;
+    Component onLoanMenu;
+    Component recentMenu;
+    Component returnedMenu;
+    Component overdueHeaderButton;
+    Component onLoanHeaderButton;
     Component holdMenu;
     Component reportPathInput;
     Component sidebarMenu;
@@ -286,26 +310,68 @@ std::string loanHeaderLine() {
 }
 
 void refreshLoans(Ui& ui) {
-    ui.loanRows = allLoans(ui.state);
-    // Same register order as the Web UI: open loans first (overdue before the
-    // rest because they are the oldest due dates), then returned loans most
-    // recent first. The id comparison makes rows with equal dates stable.
-    std::stable_sort(ui.loanRows.begin(), ui.loanRows.end(),
-                     [](const LoanRow& a, const LoanRow& b) {
-        if (a.closed != b.closed) return !a.closed;
-        if (a.closed) {
-            if (!(a.returned == b.returned)) return b.returned < a.returned;
-        } else if (!(a.due == b.due)) {
-            return a.due < b.due;
+    const std::vector<LoanRow> rows = allLoans(ui.state);
+    ui.overdueRows.clear();
+    ui.onLoanRows.clear();
+    ui.recentRows.clear();
+    ui.returnedRows.clear();
+    for (const LoanRow& row : rows) {
+        if (row.closed) {
+            ui.returnedRows.push_back(row);
+        } else {
+            ui.recentRows.push_back(row);
+            if (row.daysLate > 0) ui.overdueRows.push_back(row);
+            else ui.onLoanRows.push_back(row);
         }
-        if (a.book != b.book) return a.book < b.book;
-        return a.user < b.user;
+    }
+    // Active: most overdue first (oldest due date), then on-loan due soonest.
+    std::sort(ui.overdueRows.begin(), ui.overdueRows.end(),
+              [](const LoanRow& a, const LoanRow& b) {
+        if (!(a.due == b.due)) return a.due < b.due;
+        return a.seq < b.seq;
     });
-    ui.loanLabels.clear();
-    for (const LoanRow& row : ui.loanRows) ui.loanLabels.push_back(loanRowLine(ui, row));
-    if (ui.loanLabels.empty()) ui.loanLabels.push_back("(no loans recorded)");
-    ui.loanSelected = clampTo(ui.loanSelected, 0,
-                              static_cast<int>(ui.loanLabels.size()) - 1);
+    std::sort(ui.onLoanRows.begin(), ui.onLoanRows.end(),
+              [](const LoanRow& a, const LoanRow& b) {
+        if (!(a.due == b.due)) return a.due < b.due;
+        return a.seq < b.seq;
+    });
+    // Recent: newest checkout first. Same-day checkouts are ordered by the loan
+    // log, so the one borrowed later comes first.
+    std::sort(ui.recentRows.begin(), ui.recentRows.end(),
+              [](const LoanRow& a, const LoanRow& b) {
+        if (!(a.issued == b.issued)) return b.issued < a.issued;
+        return b.seq < a.seq;
+    });
+    // Returned: newest return first; same-day returns by later return first.
+    std::sort(ui.returnedRows.begin(), ui.returnedRows.end(),
+              [](const LoanRow& a, const LoanRow& b) {
+        if (!(a.returned == b.returned)) return b.returned < a.returned;
+        return b.seq < a.seq;
+    });
+    const auto fill = [&ui](const std::vector<LoanRow>& rows2,
+                            std::vector<std::string>& labels) {
+        labels.clear();
+        for (const LoanRow& row : rows2) labels.push_back(loanRowLine(ui, row));
+        if (labels.empty()) labels.push_back("(none)");
+    };
+    fill(ui.overdueRows, ui.overdueLabels);
+    fill(ui.onLoanRows, ui.onLoanLabels);
+    fill(ui.recentRows, ui.recentLabels);
+    fill(ui.returnedRows, ui.returnedLabels);
+    ui.overdueSelected = clampTo(ui.overdueSelected, 0,
+                                 static_cast<int>(ui.overdueRows.size()) - 1);
+    ui.onLoanSelected = clampTo(ui.onLoanSelected, 0,
+                                static_cast<int>(ui.onLoanRows.size()) - 1);
+    ui.recentSelected = clampTo(ui.recentSelected, 0,
+                                static_cast<int>(ui.recentRows.size()) - 1);
+    ui.returnedSelected = clampTo(ui.returnedSelected, 0,
+                                  static_cast<int>(ui.returnedRows.size()) - 1);
+    ui.overdueHeaderLabel =
+        (ui.overdueOpen ? "[-] " : "[+] ") + std::string("Overdue · ") +
+        std::to_string(ui.overdueRows.size());
+    ui.onLoanHeaderLabel =
+        (ui.onLoanOpen ? "[-] " : "[+] ") + std::string("On loan · ") +
+        std::to_string(ui.onLoanRows.size());
 }
 
 void refreshHolds(Ui& ui) {
@@ -428,10 +494,24 @@ std::string selectedUserId(const Ui& ui) {
 }
 
 const LoanRow* selectedLoan(const Ui& ui) {
-    if (ui.loanRows.empty()) return nullptr;
-    const std::size_t index = static_cast<std::size_t>(
-        clampTo(ui.loanSelected, 0, static_cast<int>(ui.loanRows.size()) - 1));
-    return &ui.loanRows[index];
+    const auto pick = [](const std::vector<LoanRow>& rows, int selected)
+        -> const LoanRow* {
+        if (rows.empty()) return nullptr;
+        const std::size_t index = static_cast<std::size_t>(
+            clampTo(selected, 0, static_cast<int>(rows.size()) - 1));
+        return &rows[index];
+    };
+    if (ui.loanFilter == LoanFilter::Active) {
+        if (ui.loanGroup == 0) {
+            if (const LoanRow* row = pick(ui.overdueRows, ui.overdueSelected)) return row;
+            return pick(ui.onLoanRows, ui.onLoanSelected);
+        }
+        if (const LoanRow* row = pick(ui.onLoanRows, ui.onLoanSelected)) return row;
+        return pick(ui.overdueRows, ui.overdueSelected);
+    }
+    if (ui.loanFilter == LoanFilter::Recent)
+        return pick(ui.recentRows, ui.recentSelected);
+    return pick(ui.returnedRows, ui.returnedSelected);
 }
 
 const BookRow* selectedCatalogBook(const Ui& ui) {
@@ -490,8 +570,9 @@ void openBorrowForm(Ui& ui, const std::string& book,
 
 void openReturnForm(Ui& ui, const std::string& book, const std::string& user) {
     Ui* u = &ui;
-    openForm(ui, "Return a book", {"Book ID", "User ID"}, {book, user},
-             "Returning frees the copy and offers it to the first reader in the queue.",
+    openForm(ui, "Return a book",
+             {"Book (id or title)", "User (id or name)"}, {book, user},
+             "Returning frees the copy and offers it to the first reader in the queue. Type part of an ID or name: Up/Down selects, Enter takes it.",
              [u] {
                  const std::string bookId = trimText(u->formValues[0]);
                  const std::string userId = trimText(u->formValues[1]);
@@ -501,13 +582,15 @@ void openReturnForm(Ui& ui, const std::string& book, const std::string& user) {
                  } catch (const std::exception& error) {
                      u->formError = error.what();
                  }
-             });
+             },
+             {PickerKind::Books, PickerKind::Users});
 }
 
 void openRenewForm(Ui& ui, const std::string& book, const std::string& user) {
     Ui* u = &ui;
-    openForm(ui, "Renew a loan", {"Book ID", "User ID"}, {book, user},
-             "A renewal restarts one loan term and counts against the tier's limit.",
+    openForm(ui, "Renew a loan",
+             {"Book (id or title)", "User (id or name)"}, {book, user},
+             "A renewal restarts one loan term and counts against the tier's limit. Type part of an ID or name: Up/Down selects, Enter takes it.",
              [u] {
                  const std::string bookId = trimText(u->formValues[0]);
                  const std::string userId = trimText(u->formValues[1]);
@@ -517,13 +600,15 @@ void openRenewForm(Ui& ui, const std::string& book, const std::string& user) {
                  } catch (const std::exception& error) {
                      u->formError = error.what();
                  }
-             });
+             },
+             {PickerKind::Books, PickerKind::Users});
 }
 
 void openReserveForm(Ui& ui, const std::string& book) {
     Ui* u = &ui;
-    openForm(ui, "Join the waiting queue", {"Book ID", "User ID"}, {book, ""},
-             "A reservation is only accepted while every copy of the title is on loan.",
+    openForm(ui, "Join the waiting queue",
+             {"Book (id or title)", "User (id or name)"}, {book, ""},
+             "A reservation is only accepted while every copy of the title is on loan. Type part of an ID or name: Up/Down selects, Enter takes it.",
              [u] {
                  const std::string bookId = trimText(u->formValues[0]);
                  const std::string userId = trimText(u->formValues[1]);
@@ -533,13 +618,15 @@ void openReserveForm(Ui& ui, const std::string& book) {
                  } catch (const std::exception& error) {
                      u->formError = error.what();
                  }
-             });
+             },
+             {PickerKind::Books, PickerKind::Users});
 }
 
 void openCancelHoldForm(Ui& ui, const std::string& book) {
     Ui* u = &ui;
-    openForm(ui, "Cancel a reservation", {"Book ID", "User ID"}, {book, ""},
-             "The reader leaves the queue for that title.",
+    openForm(ui, "Cancel a reservation",
+             {"Book (id or title)", "User (id or name)"}, {book, ""},
+             "The reader leaves the queue for that title. Type part of an ID or name: Up/Down selects, Enter takes it.",
              [u] {
                  const std::string bookId = trimText(u->formValues[0]);
                  const std::string userId = trimText(u->formValues[1]);
@@ -549,7 +636,8 @@ void openCancelHoldForm(Ui& ui, const std::string& book) {
                  } catch (const std::exception& error) {
                      u->formError = error.what();
                  }
-             });
+             },
+             {PickerKind::Books, PickerKind::Users});
 }
 
 void openAddBookForm(Ui& ui) {
@@ -900,54 +988,150 @@ Element holdDetail(const Ui& ui, const BookRow* book) {
 }
 
 // --- section screens ------------------------------------------------------
+// The overview mirrors the Web UI dashboard: four metric cards, a catalog at a
+// glance, the pickup queue and the loan policies, with the quick actions below.
+std::string counted(long long n, const std::string& one, const std::string& many) {
+    return std::to_string(n) + " " + (n == 1 ? one : many);
+}
+
+Element metricCard(const std::string& label, const std::string& value,
+                   const std::string& note) {
+    Element card = vbox({
+                        text(label) | dim,
+                        text(value) | bold | color(Color::Cyan),
+                        text(shortText(note, 30)) | dim,
+                    }) | size(WIDTH, EQUAL, 30);
+    return card | border | flex;
+}
+
+Element overviewCatalog(const Ui& ui) {
+    std::vector<std::vector<std::string>> rows;
+    std::size_t shown = 0;
+    for (const auto& item : ui.state.books) {
+        if (shown >= 5) break;
+        ++shown;
+        const BookRow row = bookRow(ui.state, item.second);
+        std::string status = "All copies out";
+        if (row.available > 0) status = "Available";
+        else if (readyCount(item.second) > 0) status = "Held for pickup";
+        rows.push_back({row.title,
+                        std::to_string(row.available) + " / " + std::to_string(row.copies),
+                        status});
+    }
+    if (rows.empty()) return text("Add a book to start the catalog.") | dim;
+    return dataTable({{"Title", 21, false}, {"Copies", 8, true},
+                      {"Status", 14, false}}, rows, 5);
+}
+
+Element overviewPickup(const Ui& ui) {
+    const Book* chosen = nullptr;
+    for (const auto& item : ui.state.books) {
+        if (!item.second.holds.empty()) {
+            chosen = &item.second;
+            break;
+        }
+    }
+    if (chosen == nullptr)
+        return text("No readers are waiting for a title.") | dim;
+    std::vector<std::vector<std::string>> rows;
+    int position = 0;
+    for (const Hold& hold : chosen->holds) {
+        ++position;
+        rows.push_back({std::to_string(position), readerNameOf(ui, hold.user),
+                        hold.ready ? "ready" : "waiting"});
+    }
+    Elements body;
+    body.push_back(text(bookTitleOf(ui, chosen->id)) | bold);
+    body.push_back(dataTable({{"#", 3, true}, {"Reader", 13, false},
+                              {"Status", 8, false}}, rows, 5));
+    return vbox(std::move(body));
+}
+
+Element overviewPolicies(const Ui& ui) {
+    const LoanPolicy& student = ui.rules.get(Tier::Student);
+    const LoanPolicy& faculty = ui.rules.get(Tier::Faculty);
+    const auto row = [](const std::string& tier, const LoanPolicy& policy) {
+        return hbox({
+            text(tier) | size(WIDTH, EQUAL, 9),
+            text(std::to_string(policy.days()) + " days · " +
+                 std::to_string(policy.maxLoans()) + " titles · " +
+                 std::to_string(policy.maxRenewals()) + " renewal(s)") | dim,
+        });
+    };
+    return vbox({row("STUDENT", student), row("FACULTY", faculty)});
+}
+
 Element overviewBody(const Ui& ui, const Component& actions) {
-    long long titles = 0;
     long long copies = 0;
-    long long onLoan = 0;
+    long long available = 0;
+    long long ready = 0;
     long long waiting = 0;
-    long long overdue = 0;
     for (const auto& item : ui.state.books) {
         const BookRow row = bookRow(ui.state, item.second);
-        ++titles;
         copies += row.copies;
-        onLoan += row.onLoan;
-        waiting += row.waiting;
+        available += row.available;
+        const int held = readyCount(item.second);
+        ready += held;
+        waiting += static_cast<long long>(item.second.holds.size()) - held;
     }
-    for (const Loan& loan : ui.state.loans)
-        if (!loan.closed && loan.due < ui.state.day) ++overdue;
-
-    const auto stat = [](const std::string& label, long long value) {
-        return hbox({text(label) | size(WIDTH, EQUAL, 22),
-                     text(std::to_string(value)) | bold});
-    };
+    long long openLoans = 0;
+    long long overdue = 0;
+    for (const Loan& loan : ui.state.loans) {
+        if (loan.closed) continue;
+        ++openLoans;
+        if (loan.due < ui.state.day) ++overdue;
+    }
+    const std::string overdueNote =
+        overdue > 0 ? counted(overdue, "overdue loan", "overdue loans")
+                    : "no overdue loans";
     Elements body;
-    body.push_back(text("Library totals") | bold);
+    body.push_back(hbox({
+        text("Library overview") | bold | color(Color::Cyan),
+        text("   check stock, manage loans and see who is next in line") | dim,
+    }));
     body.push_back(separator());
-    body.push_back(stat("Catalog titles", titles));
-    body.push_back(stat("Users registered", static_cast<long long>(ui.state.users.size())));
-    body.push_back(stat("Copies total", copies));
-    body.push_back(stat("Copies on loan", onLoan));
-    body.push_back(stat("Overdue loans", overdue));
-    body.push_back(stat("Readers waiting", waiting));
+    // Two rows of two equal cards: the four metrics of the Web UI dashboard,
+    // arranged to fit a terminal width.
+    body.push_back(hbox({
+        metricCard("Catalog titles", std::to_string(ui.state.books.size()),
+                   counted(copies, "copy", "copies") + " in the collection"),
+        metricCard("Available copies", std::to_string(available), "on the shelf now"),
+    }));
+    body.push_back(hbox({
+        metricCard("Active loans", std::to_string(openLoans), overdueNote),
+        metricCard("Ready for pickup", std::to_string(ready),
+                   counted(waiting, "reader", "readers") + " waiting"),
+    }));
     body.push_back(separator());
-    body.push_back(text("Quick actions") | bold);
+    body.push_back(hbox({
+        vbox({text("Catalog at a glance") | bold, separator(),
+              overviewCatalog(ui)}) | border | flex_grow_factor(3),
+        vbox({
+            text("Pickup queue") | bold, separator(), overviewPickup(ui),
+            separator(), text("Loan policies") | bold, separator(),
+            overviewPolicies(ui),
+        }) | border | flex_grow_factor(2),
+    }) | flex);
+    body.push_back(separator());
     body.push_back(actions->Render());
-    body.push_back(separator());
-    body.push_back(text("Up/Down selects a section; Enter opens its panel.") | dim);
-    body.push_back(text("F2 switches between User and Admin mode.") | dim);
     return vbox(std::move(body)) | flex;
 }
 
 Component buildOverview(Ui& ui) {
     Ui* u = &ui;
     const auto admin = [u] { return u->role == Role::Admin; };
+    auto newLoan = Button("New loan", [u] { openBorrowForm(*u, "", ""); },
+                          boxButton());
     auto addBook = Maybe(Button("Add book", [u] { openAddBookForm(*u); },
                                 boxButton()), admin);
     auto addUser = Maybe(Button("Add user", [u] { openAddUserForm(*u); },
                                 boxButton()), admin);
     auto openCatalog = Button("Open catalog", [u] { u->section = 1; },
                               boxButton());
-    auto actions = Container::Horizontal({addBook, addUser, openCatalog});
+    auto openCirculation = Button("Open circulation", [u] { u->section = 3; },
+                                  boxButton());
+    auto actions = Container::Horizontal({newLoan, addBook, addUser,
+                                          openCatalog, openCirculation});
     return Renderer(actions, [u, actions] { return overviewBody(*u, actions); });
 }
 
@@ -1051,9 +1235,28 @@ Component buildUsers(Ui& ui) {
     });
 }
 
+ButtonOption filterButton(Ui* u, LoanFilter filter) {
+    ButtonOption option;
+    option.transform = [u, filter](const EntryState& state) {
+        Element chip = text(" " + state.label + " ") | borderLight;
+        if (u->loanFilter == filter) chip |= bold;
+        if (state.focused) chip |= inverted;
+        return chip;
+    };
+    return option;
+}
+
 Component buildCirculation(Ui& ui) {
     Ui* u = &ui;
     const auto admin = [u] { return u->role == Role::Admin; };
+    auto activeTab = Button("Active", [u] { u->loanFilter = LoanFilter::Active; },
+                            filterButton(u, LoanFilter::Active));
+    auto recentTab = Button("Recent", [u] { u->loanFilter = LoanFilter::Recent; },
+                            filterButton(u, LoanFilter::Recent));
+    auto returnedTab =
+        Button("Returned", [u] { u->loanFilter = LoanFilter::Returned; },
+               filterButton(u, LoanFilter::Returned));
+    auto tabs = Container::Horizontal({activeTab, recentTab, returnedTab});
     auto borrow = Button("Borrow", [u] { openBorrowForm(*u, ""); },
                          boxButton());
     auto giveBack = Button("Return", [u] {
@@ -1069,40 +1272,108 @@ Component buildCirculation(Ui& ui) {
     auto setDate = Maybe(Button("Set desk date", [u] { openDateForm(*u); },
                                 boxButton()), admin);
     auto actions = Container::Horizontal({borrow, giveBack, renew, setDate});
-    Component list = focusSwitch(Menu(&ui.loanLabels, &ui.loanSelected),
+
+    // Group titles of the Active view are foldable buttons, like the collapsible
+    // groups of the Web UI register.
+    ui.overdueHeaderButton =
+        Button(&ui.overdueHeaderLabel, [u] { u->overdueOpen = !u->overdueOpen; },
+               ButtonOption::Ascii());
+    ui.onLoanHeaderButton =
+        Button(&ui.onLoanHeaderLabel, [u] { u->onLoanOpen = !u->onLoanOpen; },
+               ButtonOption::Ascii());
+    ui.overdueMenu = focusSwitch(Menu(&ui.overdueLabels, &ui.overdueSelected),
                                  [actions] { actions->TakeFocus(); },
-                                 [actions] { actions->TakeFocus(); });
-    Component bar = focusSwitch(actions, [list] { list->TakeFocus(); },
-                                [list] { list->TakeFocus(); });
-    ui.loanMenu = list;
-    auto focus = Container::Vertical({list, bar});
-    return Renderer(focus, [u, actions] {
+                                 [tabs] { tabs->TakeFocus(); });
+    ui.onLoanMenu = focusSwitch(Menu(&ui.onLoanLabels, &ui.onLoanSelected),
+                                [actions] { actions->TakeFocus(); },
+                                [tabs] { tabs->TakeFocus(); });
+    ui.recentMenu = focusSwitch(Menu(&ui.recentLabels, &ui.recentSelected),
+                                [actions] { actions->TakeFocus(); },
+                                [tabs] { tabs->TakeFocus(); });
+    ui.returnedMenu = focusSwitch(Menu(&ui.returnedLabels, &ui.returnedSelected),
+                                  [actions] { actions->TakeFocus(); },
+                                  [tabs] { tabs->TakeFocus(); });
+
+    auto focus = Container::Vertical({
+        tabs,
+        Maybe(ui.overdueHeaderButton, [u] {
+            return u->loanFilter == LoanFilter::Active && !u->overdueRows.empty();
+        }),
+        Maybe(ui.overdueMenu, [u] {
+            return u->loanFilter == LoanFilter::Active && u->overdueOpen &&
+                   !u->overdueRows.empty();
+        }),
+        Maybe(ui.onLoanHeaderButton, [u] {
+            return u->loanFilter == LoanFilter::Active && !u->onLoanRows.empty();
+        }),
+        Maybe(ui.onLoanMenu, [u] {
+            return u->loanFilter == LoanFilter::Active && u->onLoanOpen &&
+                   !u->onLoanRows.empty();
+        }),
+        Maybe(ui.recentMenu, [u] { return u->loanFilter == LoanFilter::Recent; }),
+        Maybe(ui.returnedMenu, [u] { return u->loanFilter == LoanFilter::Returned; }),
+        actions,
+    });
+    return Renderer(focus, [u, actions, tabs] {
         refreshLoans(*u);
-        int active = 0;
-        int overdue = 0;
-        int returned = 0;
-        for (const LoanRow& loan : u->loanRows) {
-            if (loan.closed) ++returned;
-            else if (loan.daysLate > 0) ++overdue;
-            else ++active;
-        }
+        // Remember which Active group the keyboard was last in, so the Return
+        // and Renew buttons act on the row the reader was looking at.
+        if (u->overdueMenu->Focused()) u->loanGroup = 0;
+        else if (u->onLoanMenu->Focused()) u->loanGroup = 1;
+
+        const int activeCount =
+            static_cast<int>(u->overdueRows.size() + u->onLoanRows.size());
+        const int overdueCount = static_cast<int>(u->overdueRows.size());
+        const int onLoanCount = static_cast<int>(u->onLoanRows.size());
+        const int returnedCount = static_cast<int>(u->returnedRows.size());
         Elements body;
-        body.push_back(hbox({text("Active " + std::to_string(active)) | bold,
-                             text("   Overdue " + std::to_string(overdue)) |
-                                 color(overdue > 0 ? Color::Red : Color::Green),
-                             text("   Returned " + std::to_string(returned)) | dim}));
+        body.push_back(hbox({text("Show  "), tabs->Render()}));
+        body.push_back(hbox({
+            text("Active " + std::to_string(activeCount)) | bold,
+            text("   Overdue " + std::to_string(overdueCount)) |
+                color(overdueCount > 0 ? Color::Red : Color::Green),
+            text("   On loan " + std::to_string(onLoanCount)) | dim,
+            text("   Returned " + std::to_string(returnedCount)) | dim,
+        }));
         body.push_back(separator());
-        if (u->loanRows.empty()) {
-            body.push_back(text("No loans recorded. Use Borrow to check a title out.") | dim);
+
+        Elements table;
+        table.push_back(text("  " + loanHeaderLine()) | bold);
+        table.push_back(separator());
+        std::string orderNote;
+        if (u->loanFilter == LoanFilter::Active) {
+            orderNote = "Overdue first (oldest due), then on loan by due date. "
+                        "Tab to a group title and press Enter to fold it.";
+            if (u->overdueRows.empty() && u->onLoanRows.empty())
+                table.push_back(text("No active loans. Use Borrow to check a title out.") | dim);
+            if (!u->overdueRows.empty()) {
+                table.push_back(u->overdueHeaderButton->Render());
+                if (u->overdueOpen) table.push_back(u->overdueMenu->Render());
+            }
+            if (!u->onLoanRows.empty()) {
+                table.push_back(text(""));
+                table.push_back(u->onLoanHeaderButton->Render());
+                if (u->onLoanOpen) table.push_back(u->onLoanMenu->Render());
+            }
+        } else if (u->loanFilter == LoanFilter::Recent) {
+            orderNote = "Newest borrow first; same-day loans with the later "
+                        "checkout on top.";
+            if (u->recentRows.empty())
+                table.push_back(text("No loans are currently on loan.") | dim);
+            else
+                table.push_back(u->recentMenu->Render());
         } else {
-            // A one-line table: the menu rows above the action bar, with the
-            // column header kept in step with the same fixed widths.
-            body.push_back(hbox({text("  " + loanHeaderLine()) | bold, filler()}));
-            body.push_back(u->loanMenu->Render() | border | flex);
+            orderNote = "Newest return first; same-day returns with the later "
+                        "return on top.";
+            if (u->returnedRows.empty())
+                table.push_back(text("No loans have been returned yet.") | dim);
+            else
+                table.push_back(u->returnedMenu->Render());
         }
+        body.push_back(vbox(std::move(table)) | border | flex);
         body.push_back(separator());
         body.push_back(actions->Render());
-        body.push_back(text("Overdue first (oldest due), then loans due soonest, then returned most recent.") | dim);
+        body.push_back(text(orderNote) | dim);
         return vbox(std::move(body)) | flex;
     });
 }
@@ -1432,12 +1703,19 @@ int App::runTui() {
     return runUi(ui);
 }
 
-std::string App::renderTuiFrame(int width, int height, int section) {
+std::string App::renderTuiFrame(int width, int height, int section,
+                               int loanFilter) {
     Ui ui{state_, storage_, policies_, role_, fixedDate_};
     ui.database = database_;
     // The preview is rendered in Admin mode so every action is visible.
     ui.role = Role::Admin;
     ui.section = clampTo(section, 0, 5);
+    if (loanFilter >= 0) {
+        const int clamped = clampTo(loanFilter, 0, 2);
+        ui.loanFilter = clamped == 0 ? LoanFilter::Active
+                        : clamped == 1 ? LoanFilter::Recent
+                                       : LoanFilter::Returned;
+    }
     return renderFrame(ui, width, height);
 }
 }

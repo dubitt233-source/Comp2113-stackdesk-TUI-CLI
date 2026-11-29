@@ -91,8 +91,12 @@ void renewLoan(State& s, const Policies& rules, const std::string& bookId,
 std::vector<LoanRow> userHistory(const State& s, const std::string& userId) {
     require(s.users.count(userId), "unknown user " + userId);
     std::vector<LoanRow> rows;
-    for (const Loan& l : s.loans)
-        if (l.user == userId) rows.push_back(loanRow(s, l));
+    for (std::size_t i = 0; i < s.loans.size(); ++i) {
+        if (s.loans[i].user != userId) continue;
+        LoanRow row = loanRow(s, s.loans[i]);
+        row.seq = static_cast<int>(i);
+        rows.push_back(row);
+    }
     // Newest activity first: open loans, then most recently returned.
     std::sort(rows.begin(), rows.end(), [](const LoanRow& a, const LoanRow& b) {
         const bool aClosed = a.closed, bClosed = b.closed;
@@ -105,7 +109,11 @@ std::vector<LoanRow> userHistory(const State& s, const std::string& userId) {
 
 std::vector<LoanRow> allLoans(const State& s) {
     std::vector<LoanRow> rows;
-    for (const Loan& l : s.loans) rows.push_back(loanRow(s, l));
+    for (std::size_t i = 0; i < s.loans.size(); ++i) {
+        LoanRow row = loanRow(s, s.loans[i]);
+        row.seq = static_cast<int>(i);
+        rows.push_back(row);
+    }
     std::sort(rows.begin(), rows.end(), [](const LoanRow& a, const LoanRow& b) {
         const bool aClosed = a.closed, bClosed = b.closed;
         if (aClosed != bClosed) return !aClosed;

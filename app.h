@@ -21,8 +21,10 @@ public:
     // available; run() remains the fallback for pipes and scripted tests.
     int runTui();
     // Render one TUI frame of a section to a string without touching the
-    // terminal. Used by the tests and by `--frame` as a deterministic check.
-    std::string renderTuiFrame(int width, int height, int section);
+    // terminal. A loanFilter >= 0 also selects the Circulation view
+    // (0 Active, 1 Recent, 2 Returned) for deterministic filter checks.
+    std::string renderTuiFrame(int width, int height, int section,
+                               int loanFilter = -1);
 private:
     Storage storage_;
     State state_;

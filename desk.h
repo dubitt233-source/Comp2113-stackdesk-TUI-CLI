@@ -28,6 +28,7 @@ struct LoanRow {
     Date returned;
     int daysLate;      // >0 when the loan is past due on the desk date
     std::string status; // On loan / Returned / Overdue wording
+    int seq = 0;       // position in the loan log, to order same-day loans
 };
 struct HoldRow {
     int position;

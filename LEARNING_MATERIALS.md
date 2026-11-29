@@ -348,14 +348,22 @@ in the UI: the domain functions remain the single source of truth for what is le
 
 ### Searchable fields inside a dialog
 
-The Borrow dialog is a live search, not two plain text boxes. `openForm` marks its first
-two slots as `PickerKind::Books` and `PickerKind::Users`; the dialog renderer then calls
-`refreshPicker`, which reuses the same `listBooks` / `listUsers` search as the Catalog and
-Users screens and rebuilds the label and id vectors for the focused field. Typing narrows
-the suggestions, `Up`/`Down` move the highlighted row, and `Enter` copies the chosen id
-into the field and advances to the next one. Only the focused field shows its list, so the
-dialog stays compact, and the visible window is capped at `kPickerRows` rows with a note
-counting the matches that are hidden.
+The dialogs that ask for a book or a reader — Borrow, Return, Renew, Join the waiting
+queue and Cancel a reservation — are live searches, not plain text boxes. `openForm`
+marks the relevant slots as `PickerKind::Books` and/or `PickerKind::Users`; the dialog
+renderer then calls `refreshPicker`, which reuses the same `listBooks` / `listUsers`
+search as the Catalog and Users screens and rebuilds the label and id vectors for the
+focused field. Typing narrows the suggestions, `Up`/`Down` move the highlighted row, and
+`Enter` copies the chosen id into the field and advances to the next one. Only the focused
+field shows its list, so the dialog stays compact, and the visible window is capped at
+`kPickerRows` rows with a note counting the matches that are hidden.
+
+The same `openForm` slot mechanics drive the Circulation register filters: the
+`Active`/`Recent`/`Returned` chips are plain `Button`s whose transform reads the current
+filter, and the foldable `Overdue` / `On loan` titles are `Button`s bound to a
+`std::string` label; `Maybe` hides the corresponding `Menu` when its group is folded or
+empty. The Active view keeps the order of the loan log as `seq`, so two loans with the same
+date can still be ordered by which one was borrowed or returned later.
 
 The wrapper in the snippet above is created for every slot at start-up, and the
 `PickerKind` test happens when the event arrives. That detail matters: checking the kind

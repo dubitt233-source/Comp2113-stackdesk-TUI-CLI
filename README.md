@@ -147,10 +147,10 @@ a terminal, and the Makefile supplies the include path and the threading flag.
 
 | Screen       | Contents                                                                                                                                                                                                             |
 | ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Overview     | Catalog titles, users, total copies, copies on loan, overdue loans, readers waiting in queues. Admin can add a book or a user from here.                                                                             |
+| Overview     | Web-UI-style dashboard: four metric cards (catalog titles, available copies, active loans with the overdue note, ready for pickup with the waiting count), catalog at a glance, pickup queue, loan policies, and quick actions (New loan, Add book/user for admin, open Catalog/Circulation). |
 | Catalog      | Searchable book table with copies, copies left, copies on loan and queue length. A detail view shows the brief, topics and the reservation queue, and offers borrow/reserve; admin can edit the book and its topics. |
 | Users        | Searchable user table with tier and open/overdue counts. A detail view shows the loan history and offers borrow/return/renew; admin can edit the user.                                                              |
-| Circulation  | Loan register showing the book title, reader name, borrowed date, due date and a one-line status such as `5d overdue`, `due in 9d` or `returned 2026-11-20`. Ordered like the Web UI: overdue first (oldest due date), then loans due soonest, then returned loans most recent first. Borrow, return, renew, and (admin) set the desk date. |
+| Circulation  | Loan register showing the book title, reader name, borrowed date, due date and a one-line status such as `5d overdue`, `due in 9d` or `returned 2026-11-20`. Filter buttons **Active** / **Recent** / **Returned**: Active has foldable *Overdue* and *On loan* groups (overdue first, oldest due date, then on loan due soonest); Recent sorts newest borrow first, with a later same-day checkout on top; Returned sorts newest return first, with a later same-day return on top. Borrow, return, renew, and (admin) set the desk date. |
 | Reservations | A title's FIFO queue, position and pickup promise; join or cancel a reservation.                                                                                                                                     |
 | Reports      | Export a CSV report for one user, for all users, or an inventory/queue summary.                                                                                                                                      |
 
@@ -180,12 +180,17 @@ return, renew, join the waiting queue and cancel a reservation — open as modal
 with labelled text fields and Submit/Cancel buttons. Invalid input is reported inline in
 red and does not close the dialog.
 
-The Borrow dialog is special: its Book and User fields are live searches, the same idea
-as the search bar on the Catalog screen. Typing part of an id, title, name or tier shows
-the matching records under the field; `Up`/`Down` moves through them and `Enter` takes
-the highlighted record and moves to the next field. The Catalog and Circulation
-`Borrow` buttons and the Users screen `Borrow book` button all open this dialog, with the
-currently selected record already filled in.
+The dialogs that ask for a book or a reader — Borrow, Return, Renew, Join the waiting
+queue and Cancel a reservation — use live searches instead of plain id boxes, the same
+idea as the search bar on the Catalog screen. Typing part of an id, title, name or tier
+shows the matching records under the field; `Up`/`Down` moves through them and `Enter`
+takes the highlighted record and moves to the next field. The Catalog and Circulation
+`Borrow` buttons and the Users screen `Borrow book` button all open the Borrow dialog,
+with the currently selected record already filled in.
+
+On the Circulation screen, `Active`, `Recent` and `Returned` are buttons: move to one and
+press `Enter` (or click it) to switch the register. In the Active view the `Overdue` and
+`On loan` group titles are buttons too — activate one to fold or unfold that group.
 
 ## How the code meets the technical requirements
 
