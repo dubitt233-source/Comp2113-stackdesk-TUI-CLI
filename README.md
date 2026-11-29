@@ -70,9 +70,11 @@ two faculty readers, four open loans and one waiting queue — `make frame` prin
 sample full-screen frame, `make test` builds and runs the C++ test suite, and
 `make clean` removes build output.
 
-Object files are platform-specific. Only when moving the same working copy between a
-Windows and a Linux build (for example from MinGW to WSL), run `make clean` first; a
-fresh clone on the CS Academy server never needs this.
+Object files are platform-specific, so `build/` records which platform produced them:
+switching the same working copy between a Windows and a Linux build (for example MinGW to
+WSL) makes `make` clear the objects and rebuild automatically on the next run.
+`make clean` is only needed to throw the build output away deliberately; a fresh clone on
+the CS Academy server never needs either.
 
 ## Seeded demonstration data
 
