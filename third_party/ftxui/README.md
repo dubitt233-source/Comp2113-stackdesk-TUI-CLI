@@ -28,11 +28,13 @@ single-implementation pattern for single-header libraries (the same pattern as `
 
 ~~~cpp
 #define FTXUI_IMPLEMENTATION
-#include "ftxui_all.hpp"
+#include "third_party/ftxui/ftxui_all.hpp"
 ~~~
 
-`Makefile` adds `-Ithird_party/ftxui` and `-pthread`. FTXUI needs no other library on
-Linux.
+The header is included by its repository-relative path, so the Makefile needs no include
+flag and even a plain `g++ -std=c++17 *.cpp` from the repository root finds it. The
+`Makefile` adds `-pthread` for the standard threading primitives; FTXUI needs no other
+library on Linux.
 
 ## Updating
 

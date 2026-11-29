@@ -165,8 +165,11 @@ translation unit that defines `FTXUI_IMPLEMENTATION` before including the header
 
 ~~~cpp
 #define FTXUI_IMPLEMENTATION
-#include "ftxui_all.hpp"
+#include "third_party/ftxui/ftxui_all.hpp"
 ~~~
+
+The include is resolved relative to `tui_app.cpp`, so the build needs no include flag and
+a plain `g++ -std=c++17 *.cpp` from the repository root works as well.
 
 The same convention is used by other single-header libraries, for example `stb`
 (`#define STB_IMAGE_IMPLEMENTATION`) and `doctest`

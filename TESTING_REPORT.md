@@ -194,9 +194,10 @@ $ make test
 44 passed, 0 failed
 ~~~
 
-The build is warning-free under `-std=c++17 -pedantic-errors -I. -Ithird_party/ftxui
--O2 -Wall -Wextra -Wpedantic` (with `-pthread` added for the TUI translation unit and the
-final link) on Ubuntu 24.04.1 with g++ 13.3.0. The five TUI frame checks and the 39 domain
-checks also reported `44 passed, 0 failed` on Windows/MinGW g++ 15.2.0, where only the
-third-party translation unit relaxes `-pedantic-errors` to work around the vendored
-header's `NOMINMAX` redefinition.
+The build is warning-free under `-std=c++17 -pedantic-errors -I. -O2 -Wall -Wextra
+-Wpedantic` (with `-pthread` added for the TUI translation unit and the final link) on
+Ubuntu 24.04.1 with g++ 13.3.0. The vendored header is addressed by its
+repository-relative path, so no extra include flag is needed. The five TUI frame checks
+and the 39 domain checks also reported `44 passed, 0 failed` on Windows/MinGW g++ 15.2.0,
+where only the third-party translation unit relaxes `-pedantic-errors` to work around the
+vendored header's `NOMINMAX` redefinition.

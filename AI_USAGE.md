@@ -35,8 +35,8 @@ Tools used:
    driving the same `desk.h` functions as the line-based menu.
 7. **Vendoring and build integration.** Committing the amalgamated FTXUI 7.0.3 header
    with its MIT licence and provenance, the `#define FTXUI_IMPLEMENTATION`
-   single-translation-unit rule, and the `-Ithird_party/ftxui`/`-pthread` Makefile
-   changes.
+   single-translation-unit rule, the repository-relative `#include` that removes the need
+   for an include flag, and the `-pthread` Makefile change.
 8. **Headless rendering and frame checks.** Rendering the element tree to a string
    without a terminal, exposed as `--frame`/`--frame-section` and re-used by the test
    suite so screen layout can be asserted deterministically.

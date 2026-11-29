@@ -14,8 +14,11 @@
 #include <utility>
 #include <vector>
 
+// The header is addressed by its repository-relative path, so it is found by
+// the Makefile and by a plain `g++ -std=c++17 *.cpp` run from the repository
+// root; no -I flag is required.
 #define FTXUI_IMPLEMENTATION
-#include "ftxui_all.hpp"
+#include "third_party/ftxui/ftxui_all.hpp"
 
 #include "app.h"
 #include "desk.h"

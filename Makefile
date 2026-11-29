@@ -2,7 +2,7 @@
 CXX := g++
 CXXFLAGS ?= -O2 -Wall -Wextra -Wpedantic
 STANDARD := -std=c++17 -pedantic-errors
-INCLUDES := -I. -Ithird_party/ftxui
+INCLUDES := -I.
 THREADS := -pthread
 TARGET := stackdesk
 SOURCES := main.cpp app.cpp tui_app.cpp tui.cpp model.cpp date.cpp policy.cpp storage.cpp \
@@ -10,9 +10,11 @@ SOURCES := main.cpp app.cpp tui_app.cpp tui.cpp model.cpp date.cpp policy.cpp st
 OBJECTS := $(SOURCES:%.cpp=build/%.o)
 LIB_OBJECTS := $(filter-out build/main.o,$(OBJECTS))
 
-# The full-screen interface is built on the vendored, header-only FTXUI library:
-# -Ithird_party/ftxui plus -pthread is all it needs (no installed package).
-# tui_app.cpp is the single translation unit that defines FTXUI_IMPLEMENTATION.
+# The full-screen interface is built on the vendored, header-only FTXUI library.
+# tui_app.cpp is the single translation unit that defines FTXUI_IMPLEMENTATION
+# and includes third_party/ftxui/ftxui_all.hpp by relative path, so no include
+# flag, installed package or network access is needed. -pthread covers the
+# standard threading primitives the library uses.
 #
 # On Windows/MinGW the third-party header redefines NOMINMAX, which MinGW's
 # libstdc++ already defines, and -pedantic-errors rejects that. Only this one

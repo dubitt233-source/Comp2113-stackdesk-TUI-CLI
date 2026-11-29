@@ -36,9 +36,12 @@ The Makefile compiles every source file with:
 g++ -std=c++17 -pedantic-errors -Wall -Wextra -Wpedantic
 ~~~
 
-and adds `-Ithird_party/ftxui` for the vendored header plus `-pthread`, which the library
-uses for the standard threading primitives (`std::mutex`, `std::condition_variable`);
-FTXUI itself requires C++17. Nothing has to be installed system-wide and no package
+and adds `-pthread` for the standard threading primitives (`std::mutex`,
+`std::condition_variable`) that FTXUI uses; FTXUI itself requires C++17. The vendored
+header is included by its repository-relative path
+(`third_party/ftxui/ftxui_all.hpp`), so no include flag is needed either, and even the
+plain `g++ -std=c++17 -pedantic-errors *.cpp` command from the specification works from
+the repository root. Nothing has to be installed system-wide and no package
 manager runs: `make` is enough, including offline on the CS Academy server. On
 Windows/MinGW the Makefile relaxes `-pedantic-errors` for the single translation unit
 that includes the third-party header, because the header redefines `NOMINMAX`, which
@@ -71,12 +74,12 @@ removes build output.
 
 The TUI is built on FTXUI, vendored inside the repository as one self-contained header:
 
-| Property | Value |
-| --- | --- |
-| Library | FTXUI (Functional Terminal User Interface) |
-| Version | 7.0.3, amalgamated build `f921fad` |
-| Licence | MIT, copyright Arthur Sonzogni; `LICENSE` shipped next to the header |
-| Path | `third_party/ftxui/ftxui_all.hpp` |
+| Property    | Value                                                                                                                                                     |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Library     | FTXUI (Functional Terminal User Interface)                                                                                                                |
+| Version     | 7.0.3, amalgamated build `f921fad`                                                                                                                        |
+| Licence     | MIT, copyright Arthur Sonzogni; `LICENSE` shipped next to the header                                                                                      |
+| Path        | `third_party/ftxui/ftxui_all.hpp`                                                                                                                         |
 | Integration | Header-only; `#define FTXUI_IMPLEMENTATION` appears in exactly one translation unit, `tui_app.cpp`, which is also the only file that includes the header. |
 
 The amalgamated single header contains both the declarations and the implementation, so
@@ -90,14 +93,14 @@ a terminal, and the Makefile supplies the include path and the threading flag.
 
 ## What the screens show
 
-| Screen | Contents |
-| --- | --- |
-| Overview | Catalog titles, users, total copies, copies on loan, overdue loans, readers waiting in queues. Admin can add a book or a user from here. |
-| Catalog | Searchable book table with copies, copies left, copies on loan and queue length. A detail view shows the brief, topics and the reservation queue, and offers borrow/reserve; admin can edit the book and its topics. |
-| Users | Searchable user table with tier and open/overdue counts. A detail view shows the loan history and offers return/renew; admin can edit the user. |
-| Circulation | Every loan with borrowed date, due date, renewal count and status (On loan / Overdue / Returned). Borrow, return, renew, and (admin) set the desk date. |
-| Reservations | A title's FIFO queue, position and pickup promise; join or cancel a reservation. |
-| Reports | Export a CSV report for one user, for all users, or an inventory/queue summary. |
+| Screen       | Contents                                                                                                                                                                                                             |
+| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Overview     | Catalog titles, users, total copies, copies on loan, overdue loans, readers waiting in queues. Admin can add a book or a user from here.                                                                             |
+| Catalog      | Searchable book table with copies, copies left, copies on loan and queue length. A detail view shows the brief, topics and the reservation queue, and offers borrow/reserve; admin can edit the book and its topics. |
+| Users        | Searchable user table with tier and open/overdue counts. A detail view shows the loan history and offers return/renew; admin can edit the user.                                                                      |
+| Circulation  | Every loan with borrowed date, due date, renewal count and status (On loan / Overdue / Returned). Borrow, return, renew, and (admin) set the desk date.                                                              |
+| Reservations | A title's FIFO queue, position and pickup promise; join or cancel a reservation.                                                                                                                                     |
+| Reports      | Export a CSV report for one user, for all users, or an inventory/queue summary.                                                                                                                                      |
 
 Every successful action is saved immediately by rewriting the snapshot exactly as the
 line-based menu does. A rejected action leaves the data untouched and reports the reason
@@ -109,16 +112,16 @@ The screen has a header (project name, current role, desk date and key hints), a
 sidebar listing the six sections plus `Switch role (F2)`, `Help (F1)` and `Quit (F10)`,
 a main panel, and a status footer showing the result of the last action.
 
-| Key | Action |
-| --- | --- |
-| Up / Down | Move the highlight in the current list or menu. |
-| Tab / Shift+Tab | Move to the next or previous control in the current panel. |
-| Left / Right | Move between the sidebar and the main panel. |
-| Enter | Open the highlighted section, or activate the focused button; in a form, move to the next field or submit on the last one. |
-| Esc | Return to the section menu, or close a dialog. |
-| F1 | Open or close the help overlay. |
-| F2 | Switch between User and Admin mode. |
-| F10 | Quit. |
+| Key             | Action                                                                                                                     |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| Up / Down       | Move the highlight in the current list or menu.                                                                            |
+| Tab / Shift+Tab | Move to the next or previous control in the current panel.                                                                 |
+| Left / Right    | Move between the sidebar and the main panel.                                                                               |
+| Enter           | Open the highlighted section, or activate the focused button; in a form, move to the next field or submit on the last one. |
+| Esc             | Return to the section menu, or close a dialog.                                                                             |
+| F1              | Open or close the help overlay.                                                                                            |
+| F2              | Switch between User and Admin mode.                                                                                        |
+| F10             | Quit.                                                                                                                      |
 
 Forms — add book, add user, edit book, edit user, edit topics, set desk date, borrow,
 return, renew, join the waiting queue and cancel a reservation — open as modal dialogs
@@ -127,16 +130,16 @@ red and does not close the dialog.
 
 ## How the code meets the technical requirements
 
-| Requirement | Implementation |
-| --- | --- |
-| Self-learned non-syllabus topic | Runtime polymorphism and smart-pointer ownership: `LoanPolicy` is an abstract base class with `virtual` methods; `StudentPolicy` and `FacultyPolicy` override them, and `Policies` owns both through `std::unique_ptr`. See `policy.h` and `policy.cpp`. |
-| Additional self-learned topic: header-only third-party library | FTXUI 7.0.3 is vendored as one amalgamated header in `third_party/ftxui/ftxui_all.hpp` and integrated with the single-translation-unit `FTXUI_IMPLEMENTATION` pattern in `tui_app.cpp`. See "Third-party library" above and Chapter 2 of the learning materials. |
-| Dynamic memory management | `std::unique_ptr<LoanPolicy>` members own heap objects and release them automatically; the base class has a virtual destructor so deletion through the base type is correct. No manual `delete` is written. |
-| Structured data organisation | `std::map` indexes books and users by ID; `std::vector` stores the loan log and report rows; `std::deque` keeps each title's FIFO reservation queue with cheap removal. |
-| File input/output | `storage.cpp` reads and writes a versioned text snapshot (`STACKDESK 2`), validates every record on load, and replaces the primary file only after a complete validated draft is written. A one-generation backup (`FILE.db.bak`) is kept. |
-| Multi-file architecture | Declarations in `date.h`, `policy.h`, `model.h`, `storage.h`, `desk.h`, `tui.h`, `app.h`; implementations in the matching `.cpp` files; `tui_app.cpp` implements the full-screen TUI; `main.cpp` is the entry point. |
-| Modular functions and modes | Domain modules (`catalog`, `users`, `circulation`, `reservations`, `reports`) are independent of the presentation layer; the full-screen TUI (`tui_app.cpp`) and the line-based menu (`tui.cpp`, `app.cpp`) both drive them. Two operating modes change the available actions. |
-| External header-only libraries | FTXUI 7.0.3 (MIT) for the TUI, vendored in-tree and built from source by the Makefile. The standard library is otherwise the only dependency. |
+| Requirement                                                    | Implementation                                                                                                                                                                                                                                                                 |
+| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Self-learned non-syllabus topic                                | Runtime polymorphism and smart-pointer ownership: `LoanPolicy` is an abstract base class with `virtual` methods; `StudentPolicy` and `FacultyPolicy` override them, and `Policies` owns both through `std::unique_ptr`. See `policy.h` and `policy.cpp`.                       |
+| Additional self-learned topic: header-only third-party library | FTXUI 7.0.3 is vendored as one amalgamated header in `third_party/ftxui/ftxui_all.hpp` and integrated with the single-translation-unit `FTXUI_IMPLEMENTATION` pattern in `tui_app.cpp`. See "Third-party library" above and Chapter 2 of the learning materials.               |
+| Dynamic memory management                                      | `std::unique_ptr<LoanPolicy>` members own heap objects and release them automatically; the base class has a virtual destructor so deletion through the base type is correct. No manual `delete` is written.                                                                    |
+| Structured data organisation                                   | `std::map` indexes books and users by ID; `std::vector` stores the loan log and report rows; `std::deque` keeps each title's FIFO reservation queue with cheap removal.                                                                                                        |
+| File input/output                                              | `storage.cpp` reads and writes a versioned text snapshot (`STACKDESK 2`), validates every record on load, and replaces the primary file only after a complete validated draft is written. A one-generation backup (`FILE.db.bak`) is kept.                                     |
+| Multi-file architecture                                        | Declarations in `date.h`, `policy.h`, `model.h`, `storage.h`, `desk.h`, `tui.h`, `app.h`; implementations in the matching `.cpp` files; `tui_app.cpp` implements the full-screen TUI; `main.cpp` is the entry point.                                                           |
+| Modular functions and modes                                    | Domain modules (`catalog`, `users`, `circulation`, `reservations`, `reports`) are independent of the presentation layer; the full-screen TUI (`tui_app.cpp`) and the line-based menu (`tui.cpp`, `app.cpp`) both drive them. Two operating modes change the available actions. |
+| External header-only libraries                                 | FTXUI 7.0.3 (MIT) for the TUI, vendored in-tree and built from source by the Makefile. The standard library is otherwise the only dependency.                                                                                                                                  |
 
 ## Storage format
 
@@ -163,21 +166,21 @@ the presentation layer, never the file.
 
 ## Team roster and work areas
 
-| Team member | Student ID |
-| --- | --- |
-| Kevin | To fill |
-| William Shi | To fill |
-| Eunice | To fill |
+| Team member   | Student ID          |
+| ------------- | ------------------- |
+| Kevin         | To fill             |
+| William Shi   | To fill             |
+| Eunice        | To fill             |
 | Team member 4 | Name and ID to fill |
-| Team member 5 | Name and ID to fill |
+| Chen Xuan Tao | 3036472431          |
 
-| Role | Module and integration responsibility |
-| --- | --- |
-| A | Catalog add, search and edit in `catalog.cpp`. |
-| B | User registration, query and editing in `users.cpp`. |
-| C | Borrowing, renewals and returns in `circulation.cpp` with `policy.cpp`. |
-| D | FIFO reservations and pickup expiry in `reservations.cpp`; reports in `reports.cpp`. |
-| E | Persistence in `storage.cpp`, terminal presentation in `tui.cpp`/`app.cpp`, full-screen TUI in `tui_app.cpp`, third-party header vendoring, and build in `Makefile`. |
+| Role | Module and integration responsibility                                                                                                                                |
+| ---- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A    | Catalog add, search and edit in `catalog.cpp`.                                                                                                                       |
+| B    | User registration, query and editing in `users.cpp`.                                                                                                                 |
+| C    | Borrowing, renewals and returns in `circulation.cpp` with `policy.cpp`.                                                                                              |
+| D    | FIFO reservations and pickup expiry in `reservations.cpp`; reports in `reports.cpp`.                                                                                 |
+| E    | Persistence in `storage.cpp`, terminal presentation in `tui.cpp`/`app.cpp`, full-screen TUI in `tui_app.cpp`, third-party header vendoring, and build in `Makefile`. |
 
 ## Project evidence
 
