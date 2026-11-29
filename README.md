@@ -203,10 +203,11 @@ group titles stay visible with a `0` count when a group is empty. The `Returned`
 needs `Borrow` (the loans are already closed), so it hides the bottom `Return` and `Renew`
 buttons.
 
-The Circulation panel is navigated by boxes: `Left`/`Right` alternate between the filter
-row at the top and the action row at the bottom, `Up`/`Down` step from whichever of those
-rows is focused into the loan records (first row from the top, last row from the bottom),
-and `Tab` still moves between the buttons inside the current row.
+The Circulation panel is walked with `Left`/`Right`: `Active` → `Recent` → `Returned` →
+`Borrow` → `Return` → `Renew` (then `Set desk date` in Admin mode), wrapping back to
+`Active` after the last button. `Left` reverses the walk and, from `Active`, returns to the
+section menu. `Up`/`Down` step from the filter row or the action row into the loan records
+(first row from the top, last row from the bottom).
 
 ## How the code meets the technical requirements
 

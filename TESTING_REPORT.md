@@ -193,9 +193,10 @@ and User fields of the Borrow dialog (typing narrows the suggestions, `Up`/`Down
 the highlight and `Enter` takes the record); the same dialog opened from the Users screen
 `Borrow book` button; the reader-first Return/Renew dialogs with their open-loan note; the
 loan-action popup opened by `Enter` on an Active/Recent row; the Circulation arrow
-navigation (`Left`/`Right` between the filter and action rows, `Up`/`Down` into the
-records, `Tab` inside a row); an admin add-book through the overview form; an all-users
-CSV export from the Reports screen; and the piped fallback to the line-based menu. The
+navigation (a linear `Active`→`Recent`→`Returned`→`Borrow`→`Return`→`Renew` walk, with
+`Left` reversing out to the section menu and `Up`/`Down` stepping into the records); an
+admin add-book through the overview form; an all-users CSV export from the Reports
+screen; and the piped fallback to the line-based menu. The
 harness is not part of the repository because the submission is C++ and a `Makefile` only;
 the same layout is asserted deterministically by the frame checks above.
 

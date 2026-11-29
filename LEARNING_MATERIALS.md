@@ -376,11 +376,13 @@ identically. The Returned view simply wraps the two bottom buttons in `Maybe`, s
 disappear without any special-case event code.
 
 The register's arrow navigation is one more `CatchEvent`, this time wrapping the focus
-container rather than a child. Its handler sees the key before the widgets and uses
-`Focused()` to decide which box is active: `Left`/`Right` call `TakeFocus()` on the filter
-row or the action row, and `Up`/`Down` call `TakeFocus()` on the first or last record menu
-(after setting its selected index). Returning `false` for everything else leaves `Tab` and
-the normal `Menu` arrow handling untouched, which is why the two behaviours compose without
+container rather than a child. Its handler sees the key before the widgets and builds the
+current list of stops: the three filter buttons followed by the visible action buttons
+(Return/Renew drop out in the Returned view, and Set desk date only exists in Admin mode).
+`Left`/`Right` move to the previous/next stop with `TakeFocus()`, wrapping after the last
+one and leaving to the sidebar from the first; `Up`/`Down` focus the first or last record
+menu after setting its selected index. Returning `false` for everything else leaves `Tab`
+and the normal `Menu` arrow handling untouched, which is why the behaviours compose without
 special cases inside the widgets.
 
 The wrapper in the snippet above is created for every slot at start-up, and the

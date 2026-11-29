@@ -159,3 +159,5 @@ pass and the build stays warning-free under `-Wall -Wextra -Wpedantic` with
   Renew on the Returned tab; and keep the Overdue/On loan group titles visible with 0."
 - "In Circulation make Right move from the records to the filter row and then to the
   action row, and let Up/Down step back into the records from either row."
+- "Change the Circulation walk to a single sequence: Active, Recent, Returned, Borrow,
+  Return, Renew; Left reverses it and finally leaves the panel back to the menu."

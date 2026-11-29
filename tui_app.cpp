@@ -1381,8 +1381,9 @@ Component buildCirculation(Ui& ui) {
     auto renew = Maybe(renewButton, [u] {
         return u->loanFilter != LoanFilter::Returned;
     });
-    auto setDate = Maybe(Button("Set desk date", [u] { openDateForm(*u); },
-                                boxButton()), admin);
+    auto setDateButton = Button("Set desk date", [u] { openDateForm(*u); },
+                                boxButton());
+    auto setDate = Maybe(setDateButton, admin);
     auto actions = Container::Horizontal({borrow, giveBack, renew, setDate});
 
     // Group titles of the Active view are foldable buttons, like the collapsible
@@ -1494,28 +1495,55 @@ Component buildCirculation(Ui& ui) {
             return u->recentRows.empty() ? nullptr : u->recentMenu;
         return u->returnedRows.empty() ? nullptr : u->returnedMenu;
     };
+    // A linear focus walk through the three filter buttons followed by the
+    // visible action buttons. Left from the first stop returns to the sidebar.
     auto navigation = CatchEvent(
-        focus, [u, tabs, actions, firstRecord, lastRecord](Event event) {
+        focus,
+        [u, activeTab, recentTab, returnedTab, borrow, giveBackButton,
+         renewButton, setDateButton, firstRecord,
+         lastRecord](Event event) {
+            std::vector<Component> stops{activeTab, recentTab, returnedTab, borrow};
+            if (u->loanFilter != LoanFilter::Returned) {
+                stops.push_back(giveBackButton);
+                stops.push_back(renewButton);
+            }
+            if (u->role == Role::Admin) stops.push_back(setDateButton);
+            int current = -1;
+            for (std::size_t i = 0; i < stops.size(); ++i) {
+                if (stops[i]->Focused()) {
+                    current = static_cast<int>(i);
+                    break;
+                }
+            }
             if (event == Event::ArrowRight || event == Event::ArrowLeft) {
-                if (tabs->Focused()) {
-                    actions->TakeFocus();
+                if (current < 0) {
+                    // In the records or on a group title: start from the filters.
+                    stops.front()->TakeFocus();
                     return true;
                 }
-                if (actions->Focused()) {
-                    tabs->TakeFocus();
-                    return true;
+                if (event == Event::ArrowRight) {
+                    const std::size_t next =
+                        (static_cast<std::size_t>(current) + 1) % stops.size();
+                    stops[next]->TakeFocus();
+                } else if (current == 0) {
+                    if (u->sidebarMenu) u->sidebarMenu->TakeFocus();
+                } else {
+                    stops[static_cast<std::size_t>(current) - 1]->TakeFocus();
                 }
-                tabs->TakeFocus();
                 return true;
             }
-            if (event == Event::ArrowDown && tabs->Focused()) {
+            const bool onTabs = activeTab->Focused() || recentTab->Focused() ||
+                                returnedTab->Focused();
+            const bool onActions = borrow->Focused() || giveBackButton->Focused() ||
+                                   renewButton->Focused() || setDateButton->Focused();
+            if (event == Event::ArrowDown && onTabs) {
                 if (Component target = firstRecord()) target->TakeFocus();
-                else actions->TakeFocus();
+                else borrow->TakeFocus();
                 return true;
             }
-            if (event == Event::ArrowUp && actions->Focused()) {
+            if (event == Event::ArrowUp && onActions) {
                 if (Component target = lastRecord()) target->TakeFocus();
-                else tabs->TakeFocus();
+                else stops.front()->TakeFocus();
                 return true;
             }
             return false;
@@ -1587,7 +1615,7 @@ Component buildCirculation(Ui& ui) {
         body.push_back(separator());
         body.push_back(actions->Render());
         body.push_back(text(orderNote) | dim);
-        body.push_back(text("←/→: filter row or action row    ↑/↓: records    Tab: buttons inside a row") | dim);
+        body.push_back(text("←/→: walk the filter and action buttons (← from Active returns to the menu)    ↑/↓: records") | dim);
         return vbox(std::move(body)) | flex;
     });
 }
