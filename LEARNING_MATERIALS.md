@@ -365,6 +365,16 @@ filter, and the foldable `Overdue` / `On loan` titles are `Button`s bound to a
 empty. The Active view keeps the order of the loan log as `seq`, so two loans with the same
 date can still be ordered by which one was borrowed or returned later.
 
+Return and Renew reuse the same dialog but reverse the fields, asking for the reader
+first. Their `openForm` call installs a `formNote` callback, so the dialog renderer
+recomputes a line after every keystroke: it resolves the entered reader and lists that
+reader's open loans, or says there are none. `Enter` on an Active or Recent row goes
+through `MenuOption::on_enter`, which fills a small state block (book, reader, dates,
+status) and opens another `Modal`; its `Return` and `Renew` buttons close that popup and
+open the matching form with the same values, which is why the two paths behave
+identically. The Returned view simply wraps the two bottom buttons in `Maybe`, so they
+disappear without any special-case event code.
+
 The wrapper in the snippet above is created for every slot at start-up, and the
 `PickerKind` test happens when the event arrives. That detail matters: checking the kind
 while `buildForm` runs would always see `None`, because dialogs are opened later, so the

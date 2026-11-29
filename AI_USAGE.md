@@ -50,6 +50,10 @@ Tools used:
     overdue and on-loan groups with same-day tie ordering taken from the loan log, live
     search fields on every dialog that asks for a book or reader, and a dashboard
     overview with metric cards, catalog glance, pickup queue and loan policies.
+12. **Reader-first returns and row actions.** Reordering Return/Renew to ask for the
+    reader first, printing that reader's open loans under the fields, opening a small
+    Return/Renew popup from a selected register row, hiding the bottom actions in the
+    Returned view, and keeping the empty group titles visible with a zero count.
 
 ## Critical reflection on verification
 
@@ -150,3 +154,6 @@ pass and the build stays warning-free under `-Wall -Wextra -Wpedantic` with
   groups foldable, put the later same-day borrow or return on top, reuse the search bars
   in every dialog that asks for a book or reader, and give the overview a Web-UI-style
   dashboard layout."
+- "In Return and Renew ask for the reader first and show which books that reader has on
+  loan; let Enter on a register row pop up Return/Renew for that loan; hide Return and
+  Renew on the Returned tab; and keep the Overdue/On loan group titles visible with 0."

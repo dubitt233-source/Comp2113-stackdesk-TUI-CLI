@@ -61,6 +61,11 @@ int clampTo(int value, int low, int high) {
     return std::max(low, std::min(high, value));
 }
 
+// "1 copy" / "3 copies" for the small dashboard and dialog notes.
+std::string counted(long long n, const std::string& one, const std::string& many) {
+    return std::to_string(n) + " " + (n == 1 ? one : many);
+}
+
 // Shorten a cell to fit a fixed column without breaking the table layout.
 std::string shortText(const std::string& text, std::size_t limit) {
     if (text.size() <= limit) return text;
@@ -141,6 +146,9 @@ struct Ui {
     std::string formHint;
     std::string formError;
     std::function<void()> formSubmit;
+    // Optional dynamic line under the fields (used by Return/Renew to report
+    // whether the entered reader has an open loan).
+    std::function<std::string()> formNote;
     std::array<PickerKind, kMaxFields> formPickerKind{};
     std::array<std::vector<std::string>, kMaxFields> pickerLabels;
     std::array<std::vector<std::string>, kMaxFields> pickerIds;
@@ -172,6 +180,16 @@ struct Ui {
     Component helpView;
     Component sidebar;
     Component content;
+
+    // Small "Return or Renew?" popup opened by Enter on an Active/Recent row.
+    bool loanActionOpen = false;
+    std::string loanActionBook;
+    std::string loanActionUser;
+    std::string loanActionTitle;
+    std::string loanActionDetail;
+    Component loanActionFocus;
+    Component loanActionView;
+    Component loanActionFirst;
 
     std::function<void()> quit;
 };
@@ -226,6 +244,7 @@ void openForm(Ui& ui, std::string title, std::vector<std::string> labels,
     ui.formHint = std::move(hint);
     ui.formError.clear();
     ui.formSubmit = std::move(submit);
+    ui.formNote = nullptr;
     ui.formOpen = true;
     if (ui.formInputs[0]) ui.formInputs[0]->TakeFocus();
 }
@@ -287,6 +306,32 @@ std::string loanStatusText(const Ui& ui, const LoanRow& row) {
     const int daysLeft = row.due - ui.state.day;
     if (daysLeft == 0) return "due today";
     return "due in " + std::to_string(daysLeft) + "d";
+}
+
+// Line shown under the Return/Renew fields: after the reader is entered, list
+// the books this reader currently has on loan so the next step is obvious.
+std::string readerLoanNote(const Ui& ui, const std::string& userId) {
+    const std::string id = trimText(userId);
+    if (id.empty()) return "Enter the reader first; their open loans are listed here.";
+    const auto found = ui.state.users.find(id);
+    if (found == ui.state.users.end()) return "No reader with id \"" + id + "\".";
+    std::vector<LoanRow> rows = allLoans(ui.state);
+    std::string list;
+    int count = 0;
+    for (const LoanRow& row : rows) {
+        if (row.closed || row.user != id) continue;
+        ++count;
+        if (count <= 3) {
+            if (count > 1) list += ", ";
+            list += bookTitleOf(ui, row.book) + " (due " + row.due.str();
+            if (row.daysLate > 0) list += ", " + std::to_string(row.daysLate) + "d overdue";
+            list += ")";
+        }
+    }
+    if (count == 0) return readerNameOf(ui, id) + " has no open loans.";
+    if (count > 3) list += ", ...";
+    return readerNameOf(ui, id) + " has " +
+           counted(count, "open loan", "open loans") + ": " + list;
 }
 
 std::string loanCell(const std::string& text, int width) {
@@ -571,11 +616,11 @@ void openBorrowForm(Ui& ui, const std::string& book,
 void openReturnForm(Ui& ui, const std::string& book, const std::string& user) {
     Ui* u = &ui;
     openForm(ui, "Return a book",
-             {"Book (id or title)", "User (id or name)"}, {book, user},
-             "Returning frees the copy and offers it to the first reader in the queue. Type part of an ID or name: Up/Down selects, Enter takes it.",
+             {"User (id or name)", "Book (id or title)"}, {user, book},
+             "Choose the reader first; their open loans appear under the fields. Type part of an ID or name: Up/Down selects, Enter takes it.",
              [u] {
-                 const std::string bookId = trimText(u->formValues[0]);
-                 const std::string userId = trimText(u->formValues[1]);
+                 const std::string userId = trimText(u->formValues[0]);
+                 const std::string bookId = trimText(u->formValues[1]);
                  try {
                      returnBook(u->state, bookId, userId);
                      afterChange(*u, "Returned " + bookId);
@@ -583,17 +628,18 @@ void openReturnForm(Ui& ui, const std::string& book, const std::string& user) {
                      u->formError = error.what();
                  }
              },
-             {PickerKind::Books, PickerKind::Users});
+             {PickerKind::Users, PickerKind::Books});
+    ui.formNote = [u] { return readerLoanNote(*u, u->formValues[0]); };
 }
 
 void openRenewForm(Ui& ui, const std::string& book, const std::string& user) {
     Ui* u = &ui;
     openForm(ui, "Renew a loan",
-             {"Book (id or title)", "User (id or name)"}, {book, user},
-             "A renewal restarts one loan term and counts against the tier's limit. Type part of an ID or name: Up/Down selects, Enter takes it.",
+             {"User (id or name)", "Book (id or title)"}, {user, book},
+             "Choose the reader first; their open loans appear under the fields. A renewal restarts one loan term.",
              [u] {
-                 const std::string bookId = trimText(u->formValues[0]);
-                 const std::string userId = trimText(u->formValues[1]);
+                 const std::string userId = trimText(u->formValues[0]);
+                 const std::string bookId = trimText(u->formValues[1]);
                  try {
                      renewLoan(u->state, u->rules, bookId, userId);
                      afterChange(*u, "Renewed " + bookId);
@@ -601,7 +647,8 @@ void openRenewForm(Ui& ui, const std::string& book, const std::string& user) {
                      u->formError = error.what();
                  }
              },
-             {PickerKind::Books, PickerKind::Users});
+             {PickerKind::Users, PickerKind::Books});
+    ui.formNote = [u] { return readerLoanNote(*u, u->formValues[0]); };
 }
 
 void openReserveForm(Ui& ui, const std::string& book) {
@@ -638,6 +685,67 @@ void openCancelHoldForm(Ui& ui, const std::string& book) {
                  }
              },
              {PickerKind::Books, PickerKind::Users});
+}
+
+// --- Return/Renew popup ---------------------------------------------------
+// Enter on an Active/Recent row opens this small dialog with the two actions
+// that make sense for an open loan, already filled in for that loan.
+void closeLoanAction(Ui& ui) { ui.loanActionOpen = false; }
+
+void openLoanAction(Ui& ui, const LoanRow* loan) {
+    if (loan == nullptr) return;
+    ui.loanActionBook = loan->book;
+    ui.loanActionUser = loan->user;
+    ui.loanActionTitle = bookTitleOf(ui, loan->book);
+    ui.loanActionDetail =
+        readerNameOf(ui, loan->user) + " (" + tierName(loan->tier) + ")   borrowed " +
+        loan->issued.str() + "   due " + loan->due.str() + "   " +
+        loanStatusText(ui, *loan);
+    ui.loanActionOpen = true;
+    if (ui.loanActionFirst) ui.loanActionFirst->TakeFocus();
+}
+
+// Defined with the other drawing helpers further down; the popup needs it here.
+ButtonOption boxButton();
+
+Component buildLoanAction(Ui& ui) {
+    Ui* u = &ui;
+    auto giveBack = Button("Return", [u] {
+        const std::string book = u->loanActionBook;
+        const std::string user = u->loanActionUser;
+        closeLoanAction(*u);
+        openReturnForm(*u, book, user);
+    }, boxButton());
+    auto renew = Button("Renew", [u] {
+        const std::string book = u->loanActionBook;
+        const std::string user = u->loanActionUser;
+        closeLoanAction(*u);
+        openRenewForm(*u, book, user);
+    }, boxButton());
+    auto cancel = Button("Cancel", [u] { closeLoanAction(*u); }, boxButton());
+    ui.loanActionFirst = giveBack;
+    auto focus = Container::Horizontal({giveBack, renew, cancel});
+    ui.loanActionFocus = focus;
+    auto view = Renderer(focus, [u, giveBack, renew, cancel] {
+        Elements body;
+        body.push_back(text("Loan actions") | bold | color(Color::Cyan));
+        body.push_back(separator());
+        body.push_back(text(u->loanActionTitle) | bold);
+        body.push_back(paragraph(u->loanActionDetail) | dim);
+        body.push_back(separator());
+        body.push_back(hbox({giveBack->Render(), text("  "), renew->Render(),
+                             text("  "), cancel->Render()}));
+        return vbox(std::move(body)) | border |
+               size(WIDTH, GREATER_THAN, 48) | size(WIDTH, LESS_THAN, 90);
+    });
+    view |= CatchEvent([u](Event event) {
+        if (event == Event::Escape) {
+            closeLoanAction(*u);
+            return true;
+        }
+        return false;
+    });
+    return view;
 }
 
 void openAddBookForm(Ui& ui) {
@@ -990,10 +1098,6 @@ Element holdDetail(const Ui& ui, const BookRow* book) {
 // --- section screens ------------------------------------------------------
 // The overview mirrors the Web UI dashboard: four metric cards, a catalog at a
 // glance, the pickup queue and the loan policies, with the quick actions below.
-std::string counted(long long n, const std::string& one, const std::string& many) {
-    return std::to_string(n) + " " + (n == 1 ? one : many);
-}
-
 Element metricCard(const std::string& label, const std::string& value,
                    const std::string& note) {
     Element card = vbox({
@@ -1259,16 +1363,24 @@ Component buildCirculation(Ui& ui) {
     auto tabs = Container::Horizontal({activeTab, recentTab, returnedTab});
     auto borrow = Button("Borrow", [u] { openBorrowForm(*u, ""); },
                          boxButton());
-    auto giveBack = Button("Return", [u] {
+    auto giveBackButton = Button("Return", [u] {
         refreshLoans(*u);
         const LoanRow* loan = selectedLoan(*u);
         openReturnForm(*u, loan ? loan->book : "", loan ? loan->user : "");
     }, boxButton());
-    auto renew = Button("Renew", [u] {
+    auto renewButton = Button("Renew", [u] {
         refreshLoans(*u);
         const LoanRow* loan = selectedLoan(*u);
         openRenewForm(*u, loan ? loan->book : "", loan ? loan->user : "");
     }, boxButton());
+    // Return and Renew only make sense while a loan is open, so the Returned
+    // view hides them; Active and Recent keep them.
+    auto giveBack = Maybe(giveBackButton, [u] {
+        return u->loanFilter != LoanFilter::Returned;
+    });
+    auto renew = Maybe(renewButton, [u] {
+        return u->loanFilter != LoanFilter::Returned;
+    });
     auto setDate = Maybe(Button("Set desk date", [u] { openDateForm(*u); },
                                 boxButton()), admin);
     auto actions = Container::Horizontal({borrow, giveBack, renew, setDate});
@@ -1281,13 +1393,39 @@ Component buildCirculation(Ui& ui) {
     ui.onLoanHeaderButton =
         Button(&ui.onLoanHeaderLabel, [u] { u->onLoanOpen = !u->onLoanOpen; },
                ButtonOption::Ascii());
-    ui.overdueMenu = focusSwitch(Menu(&ui.overdueLabels, &ui.overdueSelected),
+
+    const auto enterOverdue = [u] {
+        if (u->overdueRows.empty()) return;
+        const std::size_t index = static_cast<std::size_t>(
+            clampTo(u->overdueSelected, 0, static_cast<int>(u->overdueRows.size()) - 1));
+        openLoanAction(*u, &u->overdueRows[index]);
+    };
+    const auto enterOnLoan = [u] {
+        if (u->onLoanRows.empty()) return;
+        const std::size_t index = static_cast<std::size_t>(
+            clampTo(u->onLoanSelected, 0, static_cast<int>(u->onLoanRows.size()) - 1));
+        openLoanAction(*u, &u->onLoanRows[index]);
+    };
+    const auto enterRecent = [u] {
+        if (u->recentRows.empty()) return;
+        const std::size_t index = static_cast<std::size_t>(
+            clampTo(u->recentSelected, 0, static_cast<int>(u->recentRows.size()) - 1));
+        openLoanAction(*u, &u->recentRows[index]);
+    };
+    MenuOption overdueOption = MenuOption::Vertical();
+    overdueOption.on_enter = enterOverdue;
+    MenuOption onLoanOption = MenuOption::Vertical();
+    onLoanOption.on_enter = enterOnLoan;
+    MenuOption recentOption = MenuOption::Vertical();
+    recentOption.on_enter = enterRecent;
+
+    ui.overdueMenu = focusSwitch(Menu(&ui.overdueLabels, &ui.overdueSelected, overdueOption),
                                  [actions] { actions->TakeFocus(); },
                                  [tabs] { tabs->TakeFocus(); });
-    ui.onLoanMenu = focusSwitch(Menu(&ui.onLoanLabels, &ui.onLoanSelected),
+    ui.onLoanMenu = focusSwitch(Menu(&ui.onLoanLabels, &ui.onLoanSelected, onLoanOption),
                                 [actions] { actions->TakeFocus(); },
                                 [tabs] { tabs->TakeFocus(); });
-    ui.recentMenu = focusSwitch(Menu(&ui.recentLabels, &ui.recentSelected),
+    ui.recentMenu = focusSwitch(Menu(&ui.recentLabels, &ui.recentSelected, recentOption),
                                 [actions] { actions->TakeFocus(); },
                                 [tabs] { tabs->TakeFocus(); });
     ui.returnedMenu = focusSwitch(Menu(&ui.returnedLabels, &ui.returnedSelected),
@@ -1296,15 +1434,16 @@ Component buildCirculation(Ui& ui) {
 
     auto focus = Container::Vertical({
         tabs,
+        // The two group titles stay visible (with a count of 0) even when empty.
         Maybe(ui.overdueHeaderButton, [u] {
-            return u->loanFilter == LoanFilter::Active && !u->overdueRows.empty();
+            return u->loanFilter == LoanFilter::Active;
         }),
         Maybe(ui.overdueMenu, [u] {
             return u->loanFilter == LoanFilter::Active && u->overdueOpen &&
                    !u->overdueRows.empty();
         }),
         Maybe(ui.onLoanHeaderButton, [u] {
-            return u->loanFilter == LoanFilter::Active && !u->onLoanRows.empty();
+            return u->loanFilter == LoanFilter::Active;
         }),
         Maybe(ui.onLoanMenu, [u] {
             return u->loanFilter == LoanFilter::Active && u->onLoanOpen &&
@@ -1343,21 +1482,28 @@ Component buildCirculation(Ui& ui) {
         std::string orderNote;
         if (u->loanFilter == LoanFilter::Active) {
             orderNote = "Overdue first (oldest due), then on loan by due date. "
-                        "Tab to a group title and press Enter to fold it.";
+                        "Enter on a row opens Return/Renew; activate a group "
+                        "title to fold it.";
+            table.push_back(u->overdueHeaderButton->Render());
+            if (u->overdueOpen) {
+                if (u->overdueRows.empty())
+                    table.push_back(text("   (none)") | dim);
+                else
+                    table.push_back(u->overdueMenu->Render());
+            }
+            table.push_back(text(""));
+            table.push_back(u->onLoanHeaderButton->Render());
+            if (u->onLoanOpen) {
+                if (u->onLoanRows.empty())
+                    table.push_back(text("   (none)") | dim);
+                else
+                    table.push_back(u->onLoanMenu->Render());
+            }
             if (u->overdueRows.empty() && u->onLoanRows.empty())
                 table.push_back(text("No active loans. Use Borrow to check a title out.") | dim);
-            if (!u->overdueRows.empty()) {
-                table.push_back(u->overdueHeaderButton->Render());
-                if (u->overdueOpen) table.push_back(u->overdueMenu->Render());
-            }
-            if (!u->onLoanRows.empty()) {
-                table.push_back(text(""));
-                table.push_back(u->onLoanHeaderButton->Render());
-                if (u->onLoanOpen) table.push_back(u->onLoanMenu->Render());
-            }
         } else if (u->loanFilter == LoanFilter::Recent) {
             orderNote = "Newest borrow first; same-day loans with the later "
-                        "checkout on top.";
+                        "checkout on top. Enter on a row opens Return/Renew.";
             if (u->recentRows.empty())
                 table.push_back(text("No loans are currently on loan.") | dim);
             else
@@ -1522,6 +1668,10 @@ Component buildForm(Ui& ui) {
         body.push_back(text(" " + u->formTitle) | bold | color(Color::Cyan));
         body.push_back(separator());
         body.push_back(vbox(std::move(rows)));
+        if (u->formNote) {
+            body.push_back(separator());
+            body.push_back(paragraph(" " + u->formNote()) | color(Color::Yellow));
+        }
         if (!u->formHint.empty()) {
             body.push_back(separator());
             body.push_back(paragraph(u->formHint) | dim);
@@ -1656,8 +1806,9 @@ Component buildRoot(Ui& ui) {
     });
     auto withForm = Modal(main, u->formView, &u->formOpen);
     auto withHelp = Modal(withForm, u->helpView, &u->helpOpen);
+    auto withLoanAction = Modal(withHelp, u->loanActionView, &u->loanActionOpen);
     // F10 stays available even while a dialog owns the keyboard.
-    return CatchEvent(withHelp, [u](Event event) {
+    return CatchEvent(withLoanAction, [u](Event event) {
         if (event == Event::F10) {
             u->quit();
             return true;
@@ -1669,6 +1820,7 @@ Component buildRoot(Ui& ui) {
 void prepareComponents(Ui& ui) {
     ui.formView = buildForm(ui);
     ui.helpView = buildHelp(ui);
+    ui.loanActionView = buildLoanAction(ui);
     ui.sidebar = buildSidebar(ui);
     ui.content = buildContent(ui);
     refreshAll(ui);

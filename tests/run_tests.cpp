@@ -278,6 +278,18 @@ void testTuiCirculation(const fs::path& folder) {
               returnedLater < returnedEarlier,
           "circulation Returned view puts a later same-day return on top");
 }
+
+// The Active view keeps both foldable group titles visible even with no loans.
+void testTuiEmptyCirculation(const fs::path& folder) {
+    App::Options options;
+    options.database = (folder / "empty-circ.db").string();
+    App app(options);
+    const std::string frame = app.renderTuiFrame(120, 34, 3, 0);
+    check(frame.find("Overdue · 0") != std::string::npos,
+          "empty Active view still shows the Overdue group");
+    check(frame.find("On loan · 0") != std::string::npos,
+          "empty Active view still shows the On loan group");
+}
 }
 
 int main() {
@@ -302,6 +314,7 @@ int main() {
     testCsvEscaping();
     testTuiFrame(folder);
     testTuiCirculation(folder);
+    testTuiEmptyCirculation(folder);
 
     fs::remove_all(folder, ignored);
     std::cout << "--------------------\n" << passed << " passed, " << failed << " failed\n";

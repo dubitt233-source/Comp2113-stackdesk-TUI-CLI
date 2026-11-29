@@ -190,9 +190,18 @@ takes the highlighted record and moves to the next field. The Catalog and Circul
 `Borrow` buttons and the Users screen `Borrow book` button all open the Borrow dialog,
 with the currently selected record already filled in.
 
+Return and Renew ask for the **reader first** and then the book: once a reader is entered,
+the dialog prints that reader's open loans under the fields (or says there are none), so
+the book can be picked from a short, relevant list. In the Circulation register, `Enter`
+on an Active or Recent row opens a small **Loan actions** box with `Return` and `Renew`
+buttons already matched to that loan.
+
 On the Circulation screen, `Active`, `Recent` and `Returned` are buttons: move to one and
 press `Enter` (or click it) to switch the register. In the Active view the `Overdue` and
-`On loan` group titles are buttons too — activate one to fold or unfold that group.
+`On loan` group titles are buttons too — activate one to fold or unfold that group. The
+group titles stay visible with a `0` count when a group is empty. The `Returned` view only
+needs `Borrow` (the loans are already closed), so it hides the bottom `Return` and `Renew`
+buttons.
 
 ## How the code meets the technical requirements
 
