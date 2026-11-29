@@ -62,10 +62,10 @@ Tools used:
     `Enter` on Catalog, Users, Circulation and Reservations rows, with page-specific
     labels (Borrow/Reserve/Edit, Borrow/Return/Renew/Edit, Return/Renew, Join/Cancel) that
     reuse the same dialogs as the buttons below each list.
-15. **Boundary-aware arrow navigation in dialogs.** Using the `InputOption` cursor
-    positions to move focus between form fields with `Left`/`Right` at the text edges
-    (second search box back to the first at its last letter, last field on to `Submit`),
-    while normal cursor movement and `Tab` keep working.
+15. **Cyclic arrow navigation in dialogs.** Treating `Submit`, `Cancel` and each field's
+    start/end as cursor stops in one closed loop (`Submit` → `Cancel` → field starts and
+    ends → `Submit`), so `Left`/`Right` cycle through the dialog while typing and `Tab`
+    keep working.
 
 ## Critical reflection on verification
 
@@ -183,3 +183,5 @@ pass and the build stays warning-free under `-Wall -Wextra -Wpedantic` with
   relevant actions, e.g. Catalog row -> Borrow, exactly like the bottom buttons."
 - "In the dialogs with two search boxes, let Left at the first letter go back to the
   previous box at its last letter, and Right at the last letter go on to Submit."
+- "Make the whole dialog a closed loop: Submit -> Cancel -> first box start -> first box
+  end -> second box start -> second box end -> Submit, with Left reversing the loop."
