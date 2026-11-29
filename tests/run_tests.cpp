@@ -298,6 +298,34 @@ void testTuiEmptyCirculation(const fs::path& folder) {
     check(frame.find("On loan · 0") != std::string::npos,
           "empty Active view still shows the On loan group");
 }
+
+// The Users loan history must show the complete status, not "Retur...".
+void testTuiUserHistory(const fs::path& folder) {
+    const fs::path db = folder / "user-history.db";
+    {
+        App::Options options;
+        options.database = db.string();
+        options.seed = true;
+        options.hasDate = true;
+        options.day = Date::parse("2026-11-01");
+        App app(options);
+    }
+    {
+        Storage storage(db);
+        State s = storage.load(Date::parse("2026-11-01"));
+        advanceDay(s, Date::parse("2026-11-20"));
+        returnBook(s, "BK202", "F01");
+        storage.save(s);
+    }
+    App::Options options;
+    options.database = db.string();
+    App app(options);
+    const std::string frame = app.renderTuiFrame(120, 34, 2);
+    check(frame.find("Returned 2026-11-20") != std::string::npos,
+          "users loan history shows the complete return status");
+    check(frame.find("Rnw = renewals taken") != std::string::npos,
+          "users loan history explains the Rnw column");
+}
 }
 
 int main() {
@@ -323,6 +351,7 @@ int main() {
     testTuiFrame(folder);
     testTuiCirculation(folder);
     testTuiEmptyCirculation(folder);
+    testTuiUserHistory(folder);
 
     fs::remove_all(folder, ignored);
     std::cout << "--------------------\n" << passed << " passed, " << failed << " failed\n";

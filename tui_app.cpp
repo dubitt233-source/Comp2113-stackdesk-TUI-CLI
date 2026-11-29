@@ -1405,9 +1405,11 @@ Element userDetail(const Ui& ui, const UserRow* user) {
             rows.push_back({loan.book, loan.issued.str(), loan.due.str(),
                             std::to_string(loan.renewals), loan.status});
         }
+        // Wide enough for "Returned 2026-11-20" / "Overdue" / "Due today".
         body.push_back(dataTable({{"Book", 8, false}, {"Borrowed", 11, false},
                                   {"Due", 11, false}, {"Rnw", 4, true},
-                                  {"Status", 8, false}}, rows, 8));
+                                  {"Status", 19, false}}, rows, 8));
+        body.push_back(text("Rnw = renewals taken; Status = loan state.") | dim);
     }
     return vbox(std::move(body));
 }

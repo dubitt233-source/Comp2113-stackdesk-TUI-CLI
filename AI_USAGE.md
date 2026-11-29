@@ -194,3 +194,6 @@ pass and the build stays warning-free under `-Wall -Wextra -Wpedantic` with
   e.g. Alex Chan (S01), and move the Status column right so it cannot crowd the name."
 - "On the final confirmation, rename the Reader label to User and append the book id and
   the user id in parentheses after the book and user names."
+- "Explain what the Rnw column means and why the Users loan-history Status shows
+  'Retur...': widen the Status column so the full Returned date is visible and add a short
+  legend for the two columns."
