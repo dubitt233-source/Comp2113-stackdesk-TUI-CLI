@@ -196,6 +196,14 @@ the book can be picked from a short, relevant list. In the Circulation register,
 on an Active or Recent row opens a small **Loan actions** box with `Return` and `Renew`
 buttons already matched to that loan.
 
+The five loan/hold actions — Borrow, Return, Renew, Join the waiting queue and Cancel a
+reservation — end with a **final check**: submitting the form opens a confirmation box
+that restates the book, author, reader, tier and the dates or queue position, with
+`Confirm` and `Cancel` at the bottom. `Confirm` (or `Enter`) applies the action; `Cancel`
+(or `Esc`) returns to the form so its values can still be changed. Nothing is written to
+the snapshot until `Confirm` is chosen, and a rejected action shows its reason back in the
+form.
+
 On the Circulation screen, `Active`, `Recent` and `Returned` are buttons: move to one and
 press `Enter` (or click it) to switch the register. In the Active view the `Overdue` and
 `On loan` group titles are buttons too — activate one to fold or unfold that group. The

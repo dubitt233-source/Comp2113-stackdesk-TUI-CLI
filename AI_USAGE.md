@@ -54,6 +54,10 @@ Tools used:
     reader first, printing that reader's open loans under the fields, opening a small
     Return/Renew popup from a selected register row, hiding the bottom actions in the
     Returned view, and keeping the empty group titles visible with a zero count.
+13. **A final check before every loan/hold action.** Adding a confirmation box after the
+    Borrow, Return, Renew, Join the queue and Cancel a reservation forms, restating the
+    book, reader and dates/queue position with Confirm and Cancel, and only writing to
+    the snapshot when Confirm is chosen.
 
 ## Critical reflection on verification
 
@@ -163,3 +167,6 @@ pass and the build stays warning-free under `-Wall -Wextra -Wpedantic` with
   Return, Renew; Left reverses it and finally leaves the panel back to the menu."
 - "Add a Search Record box in the same top row as Active/Recent/Returned, at the right,
   that filters the records of the current tab by book or reader id/name."
+- "Add a final confirmation step after the second search in Borrow, Return and Renew (and
+  also Join the queue and Cancel a reservation), showing the book and user details with
+  Confirm and Cancel at the bottom."

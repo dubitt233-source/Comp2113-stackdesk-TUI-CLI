@@ -393,6 +393,16 @@ drops rows whose book id/title and reader id/name do not contain it; because eve
 and group label is derived from those filtered vectors, the whole register follows the
 search without a second code path.
 
+The final check is another `Modal`, layered between the form and the help overlay. For
+the five loan/hold dialogs, `submitForm` no longer calls the domain function directly:
+the submit lambda builds the detail lines and calls `askConfirm`, which stores a title, a
+`std::vector<std::string>` of lines and a `std::function<void()>` action. Confirm runs
+that action (which saves the snapshot and closes both dialogs); Cancel or `Esc` closes the
+overlay and calls `TakeFocus()` on the form's last field so the values can be edited. The
+action is captured at submit time, which lets the confirmation compute dates such as the
+policy's loan period without duplicating any domain rules — and if the action throws, the
+message is written back into the still-open form.
+
 The wrapper in the snippet above is created for every slot at start-up, and the
 `PickerKind` test happens when the event arrives. That detail matters: checking the kind
 while `buildForm` runs would always see `None`, because dialogs are opened later, so the

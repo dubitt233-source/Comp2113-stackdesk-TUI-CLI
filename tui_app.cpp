@@ -179,9 +179,18 @@ struct Ui {
     std::array<Component, kMaxFields> formInputs;
     Component formFocus;
     Component formView;
+    Component confirmView;
+    Component confirmFirst;
     Component helpView;
     Component sidebar;
     Component content;
+
+    // Final check shown after a borrow/return/renew/reserve/cancel form is
+    // submitted, before the action is actually applied.
+    bool confirmOpen = false;
+    std::string confirmTitle;
+    std::vector<std::string> confirmLines;
+    std::function<void()> confirmAction;
 
     // Small "Return or Renew?" popup opened by Enter on an Active/Recent row.
     bool loanActionOpen = false;
@@ -204,6 +213,18 @@ void setStatus(Ui& ui, const std::string& text, bool error) {
 void closeForm(Ui& ui) {
     ui.formOpen = false;
     ui.formError.clear();
+}
+
+// --- final confirmation ---------------------------------------------------
+void closeConfirm(Ui& ui) { ui.confirmOpen = false; }
+
+void askConfirm(Ui& ui, std::string title, std::vector<std::string> lines,
+                std::function<void()> action) {
+    ui.confirmTitle = std::move(title);
+    ui.confirmLines = std::move(lines);
+    ui.confirmAction = std::move(action);
+    ui.confirmOpen = true;
+    if (ui.confirmFirst) ui.confirmFirst->TakeFocus();
 }
 
 void submitForm(Ui& ui) {
@@ -334,6 +355,39 @@ std::string readerLoanNote(const Ui& ui, const std::string& userId) {
     if (count > 3) list += ", ...";
     return readerNameOf(ui, id) + " has " +
            counted(count, "open loan", "open loans") + ": " + list;
+}
+
+// Shared detail lines for the final check of every loan/hold action.
+std::vector<std::string> bookReaderLines(const Ui& ui, const std::string& bookId,
+                                         const std::string& userId) {
+    std::vector<std::string> lines;
+    lines.push_back("Book      " + bookTitleOf(ui, bookId));
+    const auto book = ui.state.books.find(bookId);
+    if (book != ui.state.books.end())
+        lines.push_back("Author    " + book->second.author);
+    lines.push_back("Reader    " + readerNameOf(ui, userId));
+    const auto user = ui.state.users.find(userId);
+    if (user != ui.state.users.end())
+        lines.push_back("Tier      " + tierName(user->second.tier));
+    return lines;
+}
+
+const Loan* openLoanOf(const Ui& ui, const std::string& bookId,
+                       const std::string& userId) {
+    for (const Loan& loan : ui.state.loans)
+        if (!loan.closed && loan.book == bookId && loan.user == userId)
+            return &loan;
+    return nullptr;
+}
+
+int holdPositionOf(const Ui& ui, const std::string& bookId,
+                   const std::string& userId) {
+    const auto book = ui.state.books.find(bookId);
+    if (book == ui.state.books.end()) return 0;
+    for (std::size_t i = 0; i < book->second.holds.size(); ++i)
+        if (book->second.holds[i].user == userId)
+            return static_cast<int>(i) + 1;
+    return 0;
 }
 
 std::string loanCell(const std::string& text, int width) {
@@ -617,12 +671,27 @@ void openBorrowForm(Ui& ui, const std::string& book,
              [u] {
                  const std::string bookId = trimText(u->formValues[0]);
                  const std::string userId = trimText(u->formValues[1]);
-                 try {
-                     borrowBook(u->state, u->rules, bookId, userId);
-                     afterChange(*u, "Borrowed " + bookId + " to " + userId);
-                 } catch (const std::exception& error) {
-                     u->formError = error.what();
+                 std::vector<std::string> lines = bookReaderLines(*u, bookId, userId);
+                 const auto reader = u->state.users.find(userId);
+                 if (reader != u->state.users.end()) {
+                     const LoanPolicy& policy = u->rules.get(reader->second.tier);
+                     lines.push_back("Borrowed  " + u->state.day.str());
+                     lines.push_back("Due       " +
+                                     u->state.day.plus(policy.days()).str() + "  (" +
+                                     counted(policy.days(), "day", "days") + ")");
+                 } else {
+                     lines.push_back("Confirm will report any unknown book or reader.");
                  }
+                 askConfirm(*u, "Confirm borrow", std::move(lines), [u, bookId, userId] {
+                     try {
+                         borrowBook(u->state, u->rules, bookId, userId);
+                         afterChange(*u, "Borrowed " + bookId + " to " + userId);
+                         closeConfirm(*u);
+                     } catch (const std::exception& error) {
+                         u->formError = error.what();
+                         closeConfirm(*u);
+                     }
+                 });
              },
              {PickerKind::Books, PickerKind::Users});
 }
@@ -635,12 +704,25 @@ void openReturnForm(Ui& ui, const std::string& book, const std::string& user) {
              [u] {
                  const std::string userId = trimText(u->formValues[0]);
                  const std::string bookId = trimText(u->formValues[1]);
-                 try {
-                     returnBook(u->state, bookId, userId);
-                     afterChange(*u, "Returned " + bookId);
-                 } catch (const std::exception& error) {
-                     u->formError = error.what();
+                 std::vector<std::string> lines = bookReaderLines(*u, bookId, userId);
+                 if (const Loan* loan = openLoanOf(*u, bookId, userId)) {
+                     lines.push_back("Borrowed  " + loan->issued.str());
+                     lines.push_back("Due       " + loan->due.str());
+                     lines.push_back(loan->due < u->state.day
+                                         ? "Status    overdue"
+                                         : "Status    on time");
                  }
+                 lines.push_back("Returned  " + u->state.day.str());
+                 askConfirm(*u, "Confirm return", std::move(lines), [u, bookId, userId] {
+                     try {
+                         returnBook(u->state, bookId, userId);
+                         afterChange(*u, "Returned " + bookId);
+                         closeConfirm(*u);
+                     } catch (const std::exception& error) {
+                         u->formError = error.what();
+                         closeConfirm(*u);
+                     }
+                 });
              },
              {PickerKind::Users, PickerKind::Books});
     ui.formNote = [u] { return readerLoanNote(*u, u->formValues[0]); };
@@ -654,12 +736,29 @@ void openRenewForm(Ui& ui, const std::string& book, const std::string& user) {
              [u] {
                  const std::string userId = trimText(u->formValues[0]);
                  const std::string bookId = trimText(u->formValues[1]);
-                 try {
-                     renewLoan(u->state, u->rules, bookId, userId);
-                     afterChange(*u, "Renewed " + bookId);
-                 } catch (const std::exception& error) {
-                     u->formError = error.what();
+                 std::vector<std::string> lines = bookReaderLines(*u, bookId, userId);
+                 if (const Loan* loan = openLoanOf(*u, bookId, userId)) {
+                     const auto reader = u->state.users.find(userId);
+                     lines.push_back("Current   due " + loan->due.str());
+                     if (reader != u->state.users.end()) {
+                         const LoanPolicy& policy = u->rules.get(reader->second.tier);
+                         lines.push_back("New due   " +
+                                         u->state.day.plus(policy.days()).str() + "  (" +
+                                         counted(policy.days(), "day", "days") + ")");
+                         lines.push_back("Renewal   " + std::to_string(loan->renewals + 1) +
+                                         " of " + std::to_string(policy.maxRenewals() + 1));
+                     }
                  }
+                 askConfirm(*u, "Confirm renewal", std::move(lines), [u, bookId, userId] {
+                     try {
+                         renewLoan(u->state, u->rules, bookId, userId);
+                         afterChange(*u, "Renewed " + bookId);
+                         closeConfirm(*u);
+                     } catch (const std::exception& error) {
+                         u->formError = error.what();
+                         closeConfirm(*u);
+                     }
+                 });
              },
              {PickerKind::Users, PickerKind::Books});
     ui.formNote = [u] { return readerLoanNote(*u, u->formValues[0]); };
@@ -673,12 +772,28 @@ void openReserveForm(Ui& ui, const std::string& book) {
              [u] {
                  const std::string bookId = trimText(u->formValues[0]);
                  const std::string userId = trimText(u->formValues[1]);
-                 try {
-                     reserve(u->state, bookId, userId);
-                     afterChange(*u, "Reserved " + bookId + " for " + userId);
-                 } catch (const std::exception& error) {
-                     u->formError = error.what();
+                 std::vector<std::string> lines = bookReaderLines(*u, bookId, userId);
+                 const auto bookEntry = u->state.books.find(bookId);
+                 if (bookEntry != u->state.books.end()) {
+                     int onLoan = 0;
+                     for (const Loan& loan : u->state.loans)
+                         if (!loan.closed && loan.book == bookId) ++onLoan;
+                     lines.push_back("Copies    " + std::to_string(onLoan) + " of " +
+                                     std::to_string(bookEntry->second.copies) +
+                                     " on loan");
+                     lines.push_back("Queue     position " +
+                                     std::to_string(bookEntry->second.holds.size() + 1));
                  }
+                 askConfirm(*u, "Confirm reservation", std::move(lines), [u, bookId, userId] {
+                     try {
+                         reserve(u->state, bookId, userId);
+                         afterChange(*u, "Reserved " + bookId + " for " + userId);
+                         closeConfirm(*u);
+                     } catch (const std::exception& error) {
+                         u->formError = error.what();
+                         closeConfirm(*u);
+                     }
+                 });
              },
              {PickerKind::Books, PickerKind::Users});
 }
@@ -691,12 +806,21 @@ void openCancelHoldForm(Ui& ui, const std::string& book) {
              [u] {
                  const std::string bookId = trimText(u->formValues[0]);
                  const std::string userId = trimText(u->formValues[1]);
-                 try {
-                     cancelHold(u->state, bookId, userId);
-                     afterChange(*u, "Cancelled the reservation for " + userId);
-                 } catch (const std::exception& error) {
-                     u->formError = error.what();
-                 }
+                 std::vector<std::string> lines = bookReaderLines(*u, bookId, userId);
+                 const int position = holdPositionOf(*u, bookId, userId);
+                 if (position > 0)
+                     lines.push_back("Queue     position " + std::to_string(position));
+                 lines.push_back("This removes the reservation.");
+                 askConfirm(*u, "Confirm cancellation", std::move(lines), [u, bookId, userId] {
+                     try {
+                         cancelHold(u->state, bookId, userId);
+                         afterChange(*u, "Cancelled the reservation for " + userId);
+                         closeConfirm(*u);
+                     } catch (const std::exception& error) {
+                         u->formError = error.what();
+                         closeConfirm(*u);
+                     }
+                 });
              },
              {PickerKind::Books, PickerKind::Users});
 }
@@ -755,6 +879,59 @@ Component buildLoanAction(Ui& ui) {
     view |= CatchEvent([u](Event event) {
         if (event == Event::Escape) {
             closeLoanAction(*u);
+            return true;
+        }
+        return false;
+    });
+    return view;
+}
+
+// Final check shown above the form; Confirm applies the action, Cancel/Esc
+// returns to the form so its values can still be changed.
+Component buildConfirm(Ui& ui) {
+    Ui* u = &ui;
+    auto restoreFormFocus = [u] {
+        closeConfirm(*u);
+        if (u->formFields > 0 && u->formInputs[u->formFields - 1])
+            u->formInputs[u->formFields - 1]->TakeFocus();
+    };
+    auto confirm = Button("Confirm", [u] {
+        std::function<void()> action = u->confirmAction;
+        if (!action) {
+            closeConfirm(*u);
+            return;
+        }
+        try {
+            action();
+        } catch (const std::exception& error) {
+            u->formError = error.what();
+            closeConfirm(*u);
+        } catch (...) {
+            u->formError = "Unexpected error.";
+            closeConfirm(*u);
+        }
+    }, boxButton());
+    auto cancel = Button("Cancel", [u, restoreFormFocus] { restoreFormFocus(); },
+                         boxButton());
+    ui.confirmFirst = confirm;
+    auto focus = Container::Horizontal({confirm, cancel});
+    auto view = Renderer(focus, [u, confirm, cancel] {
+        Elements body;
+        body.push_back(text(" " + u->confirmTitle) | bold | color(Color::Cyan));
+        body.push_back(separator());
+        Elements details;
+        for (const std::string& line : u->confirmLines)
+            details.push_back(text(" " + line));
+        body.push_back(vbox(std::move(details)));
+        body.push_back(separator());
+        body.push_back(hbox({confirm->Render(), text("  "), cancel->Render()}));
+        body.push_back(text(" Enter confirms; Esc returns to the form") | dim);
+        return vbox(std::move(body)) | border |
+               size(WIDTH, GREATER_THAN, 52) | size(WIDTH, LESS_THAN, 96);
+    });
+    view |= CatchEvent([u, restoreFormFocus](Event event) {
+        if (event == Event::Escape) {
+            restoreFormFocus();
             return true;
         }
         return false;
@@ -1941,7 +2118,8 @@ Component buildRoot(Ui& ui) {
         return false;
     });
     auto withForm = Modal(main, u->formView, &u->formOpen);
-    auto withHelp = Modal(withForm, u->helpView, &u->helpOpen);
+    auto withConfirm = Modal(withForm, u->confirmView, &u->confirmOpen);
+    auto withHelp = Modal(withConfirm, u->helpView, &u->helpOpen);
     auto withLoanAction = Modal(withHelp, u->loanActionView, &u->loanActionOpen);
     // F10 stays available even while a dialog owns the keyboard.
     return CatchEvent(withLoanAction, [u](Event event) {
@@ -1955,6 +2133,7 @@ Component buildRoot(Ui& ui) {
 
 void prepareComponents(Ui& ui) {
     ui.formView = buildForm(ui);
+    ui.confirmView = buildConfirm(ui);
     ui.helpView = buildHelp(ui);
     ui.loanActionView = buildLoanAction(ui);
     ui.sidebar = buildSidebar(ui);
