@@ -210,3 +210,5 @@ pass and the build stays warning-free under `-Wall -Wextra -Wpedantic` with
   the foldable groups list only their records."
 - "When I press F1 the Help page opens but Esc does not close it; make Esc (or Enter /
   another F1) leave the help overlay instead of requiring F10."
+- "Make Shift+Up jump to the search box on the Catalog, Users, Circulation and
+  Reservations pages, and document the shortcut on the F1 Help page."

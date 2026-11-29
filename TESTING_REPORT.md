@@ -195,7 +195,7 @@ refusing to start; the live case is simulated with two `Storage` objects in one 
 
 The full-screen event loop cannot be driven by a plain C++ assertion, so during
 development it was driven through a temporary pseudo-terminal harness that checked:
-startup and F10 quit; the help overlay opening and closing; the F2 role switch; a borrow
+startup and F10 quit; the F2 role switch; a borrow
 entered entirely through the modal form and written to the snapshot; the searchable Book
 and User fields of the Borrow dialog (typing narrows the suggestions, `Up`/`Down` moves
 the highlight and `Enter` takes the record); the same dialog opened from the Users screen
@@ -204,6 +204,7 @@ loan-action popup opened by `Enter` on an Active/Recent row; the Circulation arr
 navigation (a linear `Active`→`Recent`→`Returned`→`Borrow`→`Return`→`Renew` walk, with
 `Left` reversing out to the section menu and `Up`/`Down` stepping into the records); the
 record search box filtering the current tab by book title, book id and reader name; the
+Shift+Up shortcut focusing the search box on each list page; the
 reservations search box filtering the title list by title, author, id and topic, the
 queue hint remaining below the buttons, the queue table showing `Full Name (ID)` with
 the status column clear to its right, and the Users loan history folding its Currently
@@ -229,7 +230,7 @@ All 70 checks passed:
 
 ~~~
 $ make test
-60 passed, 0 failed
+70 passed, 0 failed
 ~~~
 
 The build is warning-free under `-std=c++17 -pedantic-errors -I. -O2 -Wall -Wextra

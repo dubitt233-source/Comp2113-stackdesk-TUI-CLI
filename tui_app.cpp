@@ -66,6 +66,13 @@ std::string counted(long long n, const std::string& one, const std::string& many
     return std::to_string(n) + " " + (n == 1 ? one : many);
 }
 
+// Terminals that report modifiers send Shift+Up as CSI 1;2A. FTXUI keeps the
+// unknown sequence as a Special event, so it can be told apart from a plain Up.
+bool isShiftUp(const Event& event) {
+    static const Event shiftUp = Event::Special("\x1b[1;2A");
+    return event == shiftUp;
+}
+
 // Shorten a cell to fit a fixed column without breaking the table layout.
 std::string shortText(const std::string& text, std::size_t limit) {
     if (text.size() <= limit) return text;
@@ -2332,6 +2339,7 @@ Component buildHelp(Ui& ui) {
         body.push_back(text(" StackDesk keyboard guide ") | bold | color(Color::Cyan));
         body.push_back(separator());
         body.push_back(text("Up / Down        move in the current list or menu"));
+        body.push_back(text("Shift+Up         focus the page search box on list pages"));
         body.push_back(text("Tab / Shift-Tab  move between controls in the current panel"));
         body.push_back(text("Left / Right     move between the section menu and the panel"));
         body.push_back(text("Enter            open the highlighted section or press a button"));
@@ -2418,6 +2426,19 @@ Component buildRoot(Ui& ui) {
                }) | flex;
     });
     auto main = CatchEvent(frame, [u](Event event) {
+        // Shift+Up jumps to the search box of the four list pages.
+        if (isShiftUp(event)) {
+            Component search;
+            if (u->section == 1) search = u->bookSearchInput;
+            else if (u->section == 2) search = u->userSearchInput;
+            else if (u->section == 3) search = u->recordSearchInput;
+            else if (u->section == 4) search = u->holdSearchInput;
+            if (search) {
+                search->TakeFocus();
+                return true;
+            }
+            return false;
+        }
         if (event == Event::F10) {
             u->quit();
             return true;
