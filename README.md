@@ -156,6 +156,23 @@ a terminal, and the Makefile supplies the include path and the threading flag.
 | Reservations | Searchable list of titles (title, author, id or topic) with each title's FIFO queue, position and pickup promise; join or cancel a reservation. The queue table lists each reader as Full Name (ID) with the status to its right, and the "Pick a title to see its FIFO reservation queue." hint sits below the two buttons. |
 | Reports      | Export a CSV report for one user, for all users, or an inventory/queue summary.                                                                                                                                      |
 
+## Colour semantics
+
+Colour is used for state, not decoration, and only the status word or number is tinted so
+the tables stay readable without colour:
+
+| Colour | Meaning | Examples |
+| --- | --- | --- |
+| Red | Needs attention | `5d overdue`, `late ret …`, 0 available copies, overdue count |
+| Amber | Due soon | `due today`, `due in 1d`, `due in 2d` (heading and `(Shift + Up)` hints) |
+| Green | Healthy / success | available copies above zero, ready for pickup, saved changes |
+| Cyan | Identity / heading | detail titles and neutral dashboard numbers |
+| Magenta | Reservations / waiting | queue position, readers waiting |
+| Dim | Secondary / done | returned loans, hints, zero counts |
+
+Every coloured state also keeps its words, so the screens remain usable with colour
+disabled.
+
 Every successful action is saved immediately by rewriting the snapshot exactly as the
 line-based menu does. A rejected action leaves the data untouched and reports the reason
 in the status footer, in red; a successful one reports it in green.

@@ -430,6 +430,13 @@ supplies only its own labels (`openBookActions`, `openUserActions`, `openHoldAct
 `openLoanAction`) and the callbacks open exactly the same dialogs as the bottom buttons, so
 no action logic is duplicated between the two entry points.
 
+Colour is treated as state, not decoration. A tiny set of helpers centralise the rules:
+`loanIsLate`/`loanIsDueSoon`/`styledLoanStatus` map a loan to red (overdue or late
+return), amber (due today or within two days) or dim (returned on time), and the screens
+apply the same idea to 0-available copies, ready/waiting reservations and queue positions.
+Only the status word or number is wrapped in a `color()` decorator, so the surrounding row
+keeps its normal style and the words still make sense on a monochrome terminal.
+
 One FTXUI detail matters for overlays: a `Modal` only receives key events when its content
 is focusable. `ContainerBase::OnEvent` returns early when `!Focused()`, and `Focusable()`
 walks the child tree, so a help overlay that was just a `Renderer` kept its `CatchEvent`

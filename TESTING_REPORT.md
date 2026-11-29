@@ -220,7 +220,9 @@ queue hint remaining below the buttons, the queue table showing `Full Name (ID)`
 the status column clear to its right, and the Users loan history folding its Currently
 borrowed and Past loans groups independently under one shared column header, and the
 Users detail split into the loan history (left) and a Current reservation box listing the
-reserved titles and their queue positions (right); the help
+reserved book ids and their queue positions (right); the semantic colour pass (red for
+overdue and 0 available, amber for loans due within two days, green for available/ready,
+magenta for queue positions) checked in the rendered ANSI output; the help
 overlay opening and closing with Esc, Enter and another F1, and the main UI still
 responding afterwards; the
 final-check box for borrow, return, renew, join-the-queue and cancel-reservation (with

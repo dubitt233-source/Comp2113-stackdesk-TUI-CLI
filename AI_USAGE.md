@@ -66,6 +66,10 @@ Tools used:
     start/end as parts of one closed cycle: `Left`/`Right` move the text cursor normally,
     and at the first or last position they advance to the neighbouring part of the cycle
     (`Submit` → `Cancel` → field starts and ends → `Submit`).
+16. **Semantic colour coding.** A small five-colour language for state (red overdue / 0
+    available, amber due within two days, green available/ready, cyan headings, magenta
+    reservations) applied only to status words and numbers, with the wording kept so the
+    UI still reads in monochrome.
 
 ## Critical reflection on verification
 
@@ -221,3 +225,4 @@ pass and the build stays warning-free under `-Wall -Wextra -Wpedantic` with
   when both are prefilled; keep Book first and User second in Circulation's Return/Renew."
 - "Split the Users detail into equal halves: Loan history on the left, and a Current reservation box on the right with Book and Current Position columns."
 - "Move the Current reservation half left so the separator is centred, and show the reserved book id instead of the long title."
+- "Use colour semantically: red for overdue or 0 available, amber for due-soon, green for available/ready, magenta for reservations; keep the status words so it still works without colour."

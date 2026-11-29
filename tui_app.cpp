@@ -373,6 +373,38 @@ std::string loanStatusText(const Ui& ui, const LoanRow& row) {
     return "due in " + std::to_string(daysLeft) + "d";
 }
 
+// Semantic colour rules shared by the register, the Users history and the
+// confirmation screens: red for late/overdue, amber for due today or within
+// two days, dim for loans already returned on time.
+bool loanIsLate(const LoanRow& row) {
+    if (row.closed) return row.due < row.returned;
+    return row.daysLate > 0;
+}
+
+bool loanIsDueSoon(const Ui& ui, const LoanRow& row) {
+    if (row.closed) return false;
+    const int daysLeft = row.due - ui.state.day;
+    return daysLeft >= 0 && daysLeft <= 2;
+}
+
+Element styledLoanStatus(const Ui& ui, const LoanRow& row, int width) {
+    std::string label = loanStatusText(ui, row);
+    if (row.closed && !label.empty() && label[0] >= 'a' && label[0] <= 'z')
+        label[0] = static_cast<char>(label[0] - 'a' + 'A');
+    Element status = text(tui::padRight(
+        shortText(label, static_cast<std::size_t>(width)), width));
+    if (loanIsLate(row)) {
+        status |= color(Color::Red);
+        status |= bold;
+    } else if (loanIsDueSoon(ui, row)) {
+        status |= color(Color::Yellow);
+    } else if (row.closed) {
+        status |= dim;
+    }
+    return status;
+}
+
+
 // Line shown under the Return/Renew fields: after the reader is entered, list
 // the books this reader currently has on loan so the next step is obvious.
 std::string readerLoanNote(const Ui& ui, const std::string& userId) {
@@ -451,6 +483,30 @@ std::string loanHeaderLine() {
            loanCell("Borrowed", 10) + "  " + loanCell("Due", 10) + "  " +
            loanCell("Status", kLoanStatusWidth);
 }
+
+// One coloured register row, used as the Menu entry transform so only the
+// status token is tinted (the rest of the row keeps the normal style).
+Element loanMenuRow(const Ui& ui, const std::vector<LoanRow>& rows,
+                    const EntryState& state) {
+    if (state.index < 0 || static_cast<std::size_t>(state.index) >= rows.size())
+        return text(state.label);
+    const LoanRow& row = rows[static_cast<std::size_t>(state.index)];
+    Element line = hbox({
+        text(state.focused ? "> " : "  "),
+        text(loanCell(bookTitleOf(ui, row.book), kLoanBookWidth)),
+        text("  "),
+        text(loanCell(readerNameOf(ui, row.user), kLoanReaderWidth)),
+        text("  "),
+        text(row.issued.str()),
+        text("  "),
+        text(row.due.str()),
+        text("  "),
+        styledLoanStatus(ui, row, kLoanStatusWidth),
+    });
+    if (state.focused) line |= inverted;
+    return line;
+}
+
 
 // The register search matches the book id/title and the reader id/name.
 bool loanMatchesSearch(const Ui& ui, const LoanRow& row, const std::string& term) {
@@ -1389,17 +1445,34 @@ Element footerBar(const Ui& ui) {
 Element queueTable(const Ui& ui, const std::string& bookId) {
     const std::vector<HoldRow> queue = queueOf(ui.state, bookId);
     if (queue.empty()) return text("Nobody is waiting for this title.") | dim;
-    std::vector<std::vector<std::string>> rows;
-    for (const HoldRow& hold : queue) {
-        rows.push_back({std::to_string(hold.position),
-                        readerNameOf(ui, hold.user) + " (" + hold.user + ")",
-                        hold.ready ? "ready until " + hold.offered.plus(2).str()
-                                   : std::string("waiting")});
+    // Status colours: green for a ready pickup, amber for a reader still
+    // waiting. Only the status token is tinted, the rest stays plain.
+    const auto cell = [](const std::string& value, int width, bool right) {
+        return right
+                   ? text(tui::padLeft(shortText(value, static_cast<std::size_t>(width)), width))
+                   : text(tui::padRight(shortText(value, static_cast<std::size_t>(width)), width));
+    };
+    Elements lines;
+    lines.push_back(hbox({cell("#", 3, true), cell("User", 22, false),
+                          cell("Status", 24, false)}) | bold);
+    lines.push_back(separator());
+    const std::size_t shown = std::min<std::size_t>(queue.size(), 6);
+    for (std::size_t i = 0; i < shown; ++i) {
+        const HoldRow& hold = queue[i];
+        const std::string status =
+            hold.ready ? "ready until " + hold.offered.plus(2).str()
+                       : std::string("waiting");
+        Element statusElement = text(tui::padRight(shortText(status, 24), 24));
+        statusElement |= color(hold.ready ? Color::Green : Color::Yellow);
+        lines.push_back(hbox({
+            cell(std::to_string(hold.position), 3, true),
+            cell(readerNameOf(ui, hold.user) + " (" + hold.user + ")", 22, false),
+            statusElement,
+        }));
     }
-    // The User column is wide enough for "Full Name (ID)", which keeps the
-    // Status column clear of the longer names.
-    return dataTable({{"#", 3, true}, {"User", 22, false}, {"Status", 24, false}},
-                     rows, 6);
+    if (queue.size() > shown)
+        lines.push_back(text("... " + std::to_string(queue.size() - shown) + " more") | dim);
+    return vbox(std::move(lines));
 }
 
 Element catalogDetail(const Ui& ui, const BookRow* book) {
@@ -1409,10 +1482,16 @@ Element catalogDetail(const Ui& ui, const BookRow* book) {
     body.push_back(separator());
     body.push_back(text("ID        " + book->id));
     body.push_back(text("Author    " + book->author));
-    body.push_back(text("Copies    " + std::to_string(book->copies) + " total, " +
-                        std::to_string(book->available) + " available"));
+    body.push_back(hbox({
+        text("Copies    " + std::to_string(book->copies) + " total, "),
+        text(std::to_string(book->available) + " available") |
+            color(book->available == 0 ? Color::Red : Color::Green),
+    }));
     body.push_back(text("On loan   " + std::to_string(book->onLoan)));
-    body.push_back(text("Waiting   " + std::to_string(book->waiting)));
+    Element waiting = text("Waiting   " + std::to_string(book->waiting));
+    if (book->waiting > 0) waiting |= color(Color::Magenta);
+    else waiting |= dim;
+    body.push_back(waiting);
     body.push_back(text("Topics    " +
                         (book->topics.empty() ? std::string("(none)") : topicList(book->topics))));
     body.push_back(separator());
@@ -1432,8 +1511,18 @@ Element userDetail(const Ui& ui, const UserRow* user) {
     body.push_back(text("ID        " + user->id));
     body.push_back(text("Tier      " + tierName(user->tier)));
     body.push_back(text("Contact   " + user->contact));
-    body.push_back(text("Open      " + std::to_string(user->openLoans) +
-                        " loan(s), " + std::to_string(user->overdue) + " overdue"));
+    Element overdueText =
+        text(std::to_string(user->overdue) + " overdue");
+    if (user->overdue > 0) {
+        overdueText |= color(Color::Red);
+        overdueText |= bold;
+    } else {
+        overdueText |= dim;
+    }
+    body.push_back(hbox({
+        text("Open      " + std::to_string(user->openLoans) + " loan(s), "),
+        overdueText,
+    }));
     body.push_back(separator());
     Elements loanBox;
     loanBox.push_back(text("Loan history") | bold);
@@ -1446,13 +1535,6 @@ Element userDetail(const Ui& ui, const UserRow* user) {
         else
             openLoans.push_back(loan);
     }
-    const auto loanRows = [](const std::vector<LoanRow>& loans) {
-        std::vector<std::vector<std::string>> rows;
-        for (const LoanRow& loan : loans)
-            rows.push_back({loan.book, loan.issued.str(), loan.due.str(),
-                            std::to_string(loan.renewals), loan.status});
-        return rows;
-    };
     // One shared column header under "Loan history"; the foldable groups below
     // contain only their own record rows, like the Circulation register.
     const std::vector<Column> columns{{"Book", 8, false}, {"Borrowed", 11, false},
@@ -1460,13 +1542,20 @@ Element userDetail(const Ui& ui, const UserRow* user) {
                                       {"Status", 19, false}};
     loanBox.push_back(tableRow(columns, {"Book", "Borrowed", "Due", "Rnw", "Status"}) | bold);
     loanBox.push_back(separator());
-    const auto appendRows = [&loanBox, &columns,
-                             &loanRows](const std::vector<LoanRow>& loans) {
-        const std::vector<std::vector<std::string>> rows = loanRows(loans);
-        const std::size_t shown = std::min<std::size_t>(rows.size(), 8);
-        for (std::size_t i = 0; i < shown; ++i) loanBox.push_back(tableRow(columns, rows[i]));
-        if (rows.size() > shown)
-            loanBox.push_back(text("... " + std::to_string(rows.size() - shown) + " more") | dim);
+    const auto appendRows = [&ui, &loanBox](const std::vector<LoanRow>& loans) {
+        const std::size_t shown = std::min<std::size_t>(loans.size(), 8);
+        for (std::size_t i = 0; i < shown; ++i) {
+            const LoanRow& loan = loans[i];
+            loanBox.push_back(hbox({
+                text(tui::padRight(shortText(loan.book, 8), 8)),
+                text(tui::padRight(shortText(loan.issued.str(), 11), 11)),
+                text(tui::padRight(shortText(loan.due.str(), 11), 11)),
+                text(tui::padRight(shortText(std::to_string(loan.renewals), 4), 4)),
+                styledLoanStatus(ui, loan, 19),
+            }));
+        }
+        if (loans.size() > shown)
+            loanBox.push_back(text("... " + std::to_string(loans.size() - shown) + " more") | dim);
     };
     loanBox.push_back(ui.userOpenHeaderButton->Render());
     if (ui.userOpenLoansOpen) {
@@ -1501,9 +1590,24 @@ Element userDetail(const Ui& ui, const UserRow* user) {
     if (reservationRows.empty()) {
         reservationBox.push_back(text("No current reservations.") | dim);
     } else {
+        const std::vector<Column> resColumns{{"Book", 8, false},
+                                             {"Current Position", 16, true}};
         reservationBox.push_back(
-            dataTable({{"Book", 8, false}, {"Current Position", 16, true}},
-                      reservationRows, 8));
+            tableRow(resColumns, {"Book", "Current Position"}) | bold);
+        reservationBox.push_back(separator());
+        const std::size_t shown =
+            std::min<std::size_t>(reservationRows.size(), 8);
+        for (std::size_t i = 0; i < shown; ++i) {
+            reservationBox.push_back(hbox({
+                text(tui::padRight(shortText(reservationRows[i][0], 8), 8)),
+                text(tui::padLeft(shortText(reservationRows[i][1], 16), 16)) |
+                    color(Color::Magenta),
+            }));
+        }
+        if (reservationRows.size() > shown)
+            reservationBox.push_back(
+                text("... " + std::to_string(reservationRows.size() - shown) +
+                     " more") | dim);
     }
     // Give the right half the same minimum width as the loan table, so both
     // sides grow equally and the separator sits in the middle of the area.
@@ -1534,11 +1638,16 @@ Element holdDetail(const Ui& ui, const BookRow* book) {
 // The overview mirrors the Web UI dashboard: four metric cards, a catalog at a
 // glance, the pickup queue and the loan policies, with the quick actions below.
 Element metricCard(const std::string& label, const std::string& value,
-                   const std::string& note) {
+                   const std::string& note,
+                   Color valueColor = Color::Cyan,
+                   Color noteColor = Color::Default) {
+    Element noteElement = text(shortText(note, 30));
+    if (noteColor == Color::Default) noteElement |= dim;
+    else noteElement |= color(noteColor);
     Element card = vbox({
                         text(label) | dim,
-                        text(value) | bold | color(Color::Cyan),
-                        text(shortText(note, 30)) | dim,
+                        text(value) | bold | color(valueColor),
+                        noteElement,
                     }) | size(WIDTH, EQUAL, 30);
     return card | border | flex;
 }
@@ -1623,6 +1732,14 @@ Element overviewBody(const Ui& ui, const Component& actions) {
     const std::string overdueNote =
         overdue > 0 ? counted(overdue, "overdue loan", "overdue loans")
                     : "no overdue loans";
+    Color availableColor = Color::Green;
+    if (available == 0) availableColor = Color::Red;
+    Color overdueColor = Color::Default;
+    if (overdue > 0) overdueColor = Color::Red;
+    Color readyColor = Color::Cyan;
+    if (ready > 0) readyColor = Color::Green;
+    Color waitingColor = Color::Default;
+    if (waiting > 0) waitingColor = Color::Magenta;
     Elements body;
     body.push_back(hbox({
         text("Library overview") | bold | color(Color::Cyan),
@@ -1634,12 +1751,15 @@ Element overviewBody(const Ui& ui, const Component& actions) {
     body.push_back(hbox({
         metricCard("Catalog titles", std::to_string(ui.state.books.size()),
                    counted(copies, "copy", "copies") + " in the collection"),
-        metricCard("Available copies", std::to_string(available), "on the shelf now"),
+        metricCard("Available copies", std::to_string(available), "on the shelf now",
+                   availableColor),
     }));
     body.push_back(hbox({
-        metricCard("Active loans", std::to_string(openLoans), overdueNote),
+        metricCard("Active loans", std::to_string(openLoans), overdueNote,
+                   Color::Cyan, overdueColor),
         metricCard("Ready for pickup", std::to_string(ready),
-                   counted(waiting, "reader", "readers") + " waiting"),
+                   counted(waiting, "reader", "readers") + " waiting",
+                   readyColor, waitingColor),
     }));
     body.push_back(separator());
     body.push_back(hbox({
@@ -1922,10 +2042,23 @@ Component buildCirculation(Ui& ui) {
     };
     MenuOption overdueOption = MenuOption::Vertical();
     overdueOption.on_enter = enterOverdue;
+    overdueOption.entries_option.transform = [u](const EntryState& state) {
+        return loanMenuRow(*u, u->overdueRows, state);
+    };
     MenuOption onLoanOption = MenuOption::Vertical();
     onLoanOption.on_enter = enterOnLoan;
+    onLoanOption.entries_option.transform = [u](const EntryState& state) {
+        return loanMenuRow(*u, u->onLoanRows, state);
+    };
     MenuOption recentOption = MenuOption::Vertical();
     recentOption.on_enter = enterRecent;
+    recentOption.entries_option.transform = [u](const EntryState& state) {
+        return loanMenuRow(*u, u->recentRows, state);
+    };
+    MenuOption returnedOption = MenuOption::Vertical();
+    returnedOption.entries_option.transform = [u](const EntryState& state) {
+        return loanMenuRow(*u, u->returnedRows, state);
+    };
 
     ui.overdueMenu = focusSwitch(Menu(&ui.overdueLabels, &ui.overdueSelected, overdueOption),
                                  [actions] { actions->TakeFocus(); },
@@ -1936,7 +2069,7 @@ Component buildCirculation(Ui& ui) {
     ui.recentMenu = focusSwitch(Menu(&ui.recentLabels, &ui.recentSelected, recentOption),
                                 [actions] { actions->TakeFocus(); },
                                 [activeTab] { activeTab->TakeFocus(); });
-    ui.returnedMenu = focusSwitch(Menu(&ui.returnedLabels, &ui.returnedSelected),
+    ui.returnedMenu = focusSwitch(Menu(&ui.returnedLabels, &ui.returnedSelected, returnedOption),
                                   [actions] { actions->TakeFocus(); },
                                   [activeTab] { activeTab->TakeFocus(); });
 
