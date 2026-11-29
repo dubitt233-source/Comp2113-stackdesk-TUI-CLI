@@ -127,8 +127,10 @@ struct Ui {
     int userSelected = 0;
     bool userOpenLoansOpen = true;
     bool userPastLoansOpen = true;
+    bool userReservationsOpen = true;
     std::string userOpenHeaderLabel;
     std::string userPastHeaderLabel;
+    std::string userReservationHeaderLabel;
 
     LoanFilter loanFilter = LoanFilter::Active;
     std::string circulationSearch;
@@ -191,6 +193,7 @@ struct Ui {
     Component bookMenu;
     Component userSearchInput;
     Component userMenu;
+    Component userReservationHeaderButton;
     Component userOpenHeaderButton;
     Component userPastHeaderButton;
     Component overdueMenu;
@@ -1591,6 +1594,39 @@ Element userDetail(const Ui& ui, const UserRow* user) {
         if (loans.size() > shown)
             loanBox.push_back(text("... " + std::to_string(loans.size() - shown) + " more") | dim);
     };
+    // First foldable group: current reservations. The shared header's Book and
+    // Status columns are used; Borrowed/Due/Rnw stay blank for these rows.
+    std::vector<std::pair<std::string, int>> reservations;
+    for (const auto& item : ui.state.books) {
+        const Book& book = item.second;
+        for (std::size_t i = 0; i < book.holds.size(); ++i) {
+            if (book.holds[i].user != user->id) continue;
+            reservations.emplace_back(book.id, static_cast<int>(i + 1));
+        }
+    }
+    loanBox.push_back(ui.userReservationHeaderButton->Render());
+    if (ui.userReservationsOpen) {
+        if (reservations.empty()) {
+            loanBox.push_back(text("   (none)") | dim);
+        } else {
+            const std::size_t shown =
+                std::min<std::size_t>(reservations.size(), 8);
+            for (std::size_t i = 0; i < shown; ++i) {
+                loanBox.push_back(hbox({
+                    text(tui::padRight(shortText(reservations[i].first, 8), 8)),
+                    text(tui::padRight("", 11)),
+                    text(tui::padRight("", 11)),
+                    text(tui::padRight("", 4)),
+                    text(tui::padRight(std::to_string(reservations[i].second), 19)) |
+                        color(Color::Magenta),
+                }));
+            }
+            if (reservations.size() > shown)
+                loanBox.push_back(text("... " + std::to_string(reservations.size() - shown) +
+                                       " more") | dim);
+        }
+    }
+    loanBox.push_back(text(""));
     loanBox.push_back(ui.userOpenHeaderButton->Render());
     if (ui.userOpenLoansOpen) {
         if (openLoans.empty())
@@ -1606,48 +1642,9 @@ Element userDetail(const Ui& ui, const UserRow* user) {
         else
             appendRows(pastLoans);
     }
-    if (!history.empty())
+    if (!history.empty() || !reservations.empty())
         loanBox.push_back(text("Rnw = renewals taken; Status = loan state.") | dim);
-
-    // Right half: the books this reader is currently queuing for, with their
-    // position in each title's FIFO queue.
-    Elements reservationBox;
-    reservationBox.push_back(text("Current reservation") | bold);
-    std::vector<std::vector<std::string>> reservationRows;
-    for (const auto& item : ui.state.books) {
-        const Book& book = item.second;
-        for (std::size_t i = 0; i < book.holds.size(); ++i) {
-            if (book.holds[i].user != user->id) continue;
-            reservationRows.push_back({book.id, std::to_string(i + 1)});
-        }
-    }
-    if (reservationRows.empty()) {
-        reservationBox.push_back(text("No current reservations.") | dim);
-    } else {
-        const std::vector<Column> resColumns{{"Book", 8, false},
-                                             {"Current Position", 16, true}};
-        reservationBox.push_back(
-            tableRow(resColumns, {"Book", "Current Position"}) | bold);
-        reservationBox.push_back(separator());
-        const std::size_t shown =
-            std::min<std::size_t>(reservationRows.size(), 8);
-        for (std::size_t i = 0; i < shown; ++i) {
-            reservationBox.push_back(hbox({
-                text(tui::padRight(shortText(reservationRows[i][0], 8), 8)),
-                text(tui::padLeft(shortText(reservationRows[i][1], 16), 16)) |
-                    color(Color::Magenta),
-            }));
-        }
-        if (reservationRows.size() > shown)
-            reservationBox.push_back(
-                text("... " + std::to_string(reservationRows.size() - shown) +
-                     " more") | dim);
-    }
-    // Current reservation sits directly below the loan history, separated by a
-    // horizontal rule so the two areas are easy to tell apart.
     for (Element& element : loanBox) body.push_back(std::move(element));
-    body.push_back(separator());
-    for (Element& element : reservationBox) body.push_back(std::move(element));
     return vbox(std::move(body));
 }
 
@@ -1928,6 +1925,10 @@ Component buildUsers(Ui& ui) {
         if (const UserRow* row = selectedUser(*u))
             openUserActions(*u, row->id);
     };
+    ui.userReservationHeaderButton =
+        Button(&ui.userReservationHeaderLabel,
+               [u] { u->userReservationsOpen = !u->userReservationsOpen; },
+               ButtonOption::Ascii());
     ui.userOpenHeaderButton =
         Button(&ui.userOpenHeaderLabel,
                [u] { u->userOpenLoansOpen = !u->userOpenLoansOpen; },
@@ -1939,14 +1940,20 @@ Component buildUsers(Ui& ui) {
     Component list = focusSwitch(Menu(&ui.userLabels, &ui.userSelected, userOption),
                                  [u, actions] {
                                      if (!u->userRows.empty())
-                                         u->userOpenHeaderButton->TakeFocus();
+                                         u->userReservationHeaderButton->TakeFocus();
                                      else
                                          actions->TakeFocus();
                                  },
                                  [u] { u->userSearchInput->TakeFocus(); });
+    Component reservationHeader =
+        focusSwitch(ui.userReservationHeaderButton,
+                    [u] { u->userOpenHeaderButton->TakeFocus(); },
+                    [list] { list->TakeFocus(); });
     Component openHeader = focusSwitch(ui.userOpenHeaderButton,
                                        [u] { u->userPastHeaderButton->TakeFocus(); },
-                                       [list] { list->TakeFocus(); });
+                                       [u] {
+                                           u->userReservationHeaderButton->TakeFocus();
+                                       });
     Component pastHeader = focusSwitch(ui.userPastHeaderButton,
                                        [actions] { actions->TakeFocus(); },
                                        [u] { u->userOpenHeaderButton->TakeFocus(); });
@@ -1960,6 +1967,7 @@ Component buildUsers(Ui& ui) {
     ui.userMenu = list;
     auto focus = Container::Vertical({
         ui.userSearchInput, list,
+        Maybe(reservationHeader, [u] { return !u->userRows.empty(); }),
         Maybe(openHeader, [u] { return !u->userRows.empty(); }),
         Maybe(pastHeader, [u] { return !u->userRows.empty(); }),
         bar,
@@ -1969,6 +1977,7 @@ Component buildUsers(Ui& ui) {
         const UserRow* user = selectedUser(*u);
         int openCount = 0;
         int pastCount = 0;
+        int reservationCount = 0;
         if (user) {
             for (const LoanRow& loan : userHistory(u->state, user->id)) {
                 if (loan.closed)
@@ -1976,7 +1985,13 @@ Component buildUsers(Ui& ui) {
                 else
                     ++openCount;
             }
+            for (const auto& item : u->state.books)
+                for (const Hold& hold : item.second.holds)
+                    if (hold.user == user->id) ++reservationCount;
         }
+        u->userReservationHeaderLabel =
+            (u->userReservationsOpen ? "[-] " : "[+] ") +
+            std::string("Current reservation · ") + std::to_string(reservationCount);
         u->userOpenHeaderLabel =
             (u->userOpenLoansOpen ? "[-] " : "[+] ") + std::string("Currently borrowed · ") +
             std::to_string(openCount);

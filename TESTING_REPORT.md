@@ -182,9 +182,9 @@ seeded temporary database. Nothing is displayed and no key is pressed.
 | users loan history has a foldable Currently borrowed group | The detail renders `Currently borrowed · 0` as a group header. |
 | users loan history has a foldable Past loans group | The detail renders `Past loans · 1` as a separate group header. |
 | users loan history prints the column labels only once | `Borrowed` appears once, above both groups, instead of once per group. |
-| users detail has a Current reservation box | The right half of the detail renders the `Current reservation` heading. |
-| the reservation box shows the Current Position column | The table header reads `Current Position`. |
-| the reservation box lists the reserved book id | The reader's reserved book id (e.g. `BK532`) appears in the box. |
+| users detail has a foldable Current reservation group | The detail renders `Current reservation · 1` as the first foldable group. |
+| the reservation rows use the shared Status column | `Current Position` no longer appears; the queue position sits in Status. |
+| the reservation group lists the reserved book id | The reader's reserved book id (e.g. `BK532`) appears in the group. |
 
 ### Lock lifecycle checks (part of `make test`)
 
@@ -222,11 +222,11 @@ reservations search box filtering the title list by title, author, id and topic,
 queue hint remaining below the buttons, the queue table showing `Full Name (ID)` with
 the status column clear to its right, and the Users loan history folding its Currently
 borrowed and Past loans groups independently under one shared column header, and the
-Users detail showing the loan-history groups and, stacked below them, a Current
-reservation box listing the reserved book ids and their queue positions; the semantic
-colour pass (red for overdue and 0 available, amber for loans due within two days, green
-for available/ready, magenta for queue positions) checked in the rendered ANSI output;
-Reset Time returning the
+Users detail with three foldable groups (Current reservation first, with its book id and
+queue position in the shared Book/Status columns, then Currently borrowed and Past loans);
+the semantic colour pass (red for overdue and 0 available, amber for loans due within two
+days, green for available/ready, magenta for queue positions) checked in the rendered ANSI
+output; Reset Time returning the
 desk date to the machine's real date in both the TUI (Admin mode) and the line-based menu,
 with the new date saved to the snapshot; the help
 overlay opening and closing with Esc, Enter and another F1, and the main UI still

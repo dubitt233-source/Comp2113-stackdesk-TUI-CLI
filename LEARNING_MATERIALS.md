@@ -374,9 +374,9 @@ empty. The Active view keeps the order of the loan log as `seq`, so two loans wi
 date can still be ordered by which one was borrowed or returned later. The Users loan
 history reuses exactly the same pattern: two ASCII header buttons owned by the `Ui`, one
 open/closed flag each, one shared column row above them, and the history split into open
-and closed rows before either group is rendered. Below the groups the same detail pane
-shows the reader's current reservations in a small table of book id and queue position,
-stacked under the loan history.
+and closed rows before either group is rendered. The same detail pane renders a third
+foldable group, Current reservation, above the loan groups; its rows use only the Book and
+Status cells of the shared header, the latter showing the reader's queue position.
 
 Return and Renew use the same dialog as Borrow: Book first, User second. Their `openForm`
 call installs a `formNote` callback, so the dialog renderer recomputes a line after every

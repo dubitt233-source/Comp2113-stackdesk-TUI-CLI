@@ -344,12 +344,12 @@ void testTuiUserHistory(const fs::path& folder) {
     check(header != std::string::npos && frame.find("Borrowed", header + 1) ==
                                             std::string::npos,
           "users loan history prints the column labels only once");
-    check(frame.find("Current reservation") != std::string::npos,
-          "users detail has a Current reservation box");
-    check(frame.find("Current Position") != std::string::npos,
-          "the reservation box shows the Current Position column");
+    check(frame.find("Current reservation · 1") != std::string::npos,
+          "users detail has a foldable Current reservation group");
+    check(frame.find("Current Position") == std::string::npos,
+          "the reservation rows use the shared Status column");
     check(frame.find("BK532") != std::string::npos,
-          "the reservation box lists the reserved book id");
+          "the reservation group lists the reserved book id");
 }
 }
 
