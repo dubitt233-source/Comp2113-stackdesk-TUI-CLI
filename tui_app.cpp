@@ -1226,6 +1226,31 @@ void openDateForm(Ui& ui) {
              });
 }
 
+// Reset the desk date to the machine's real date. The desk itself only tracks
+// dates (a loan is due on a day, not at a time), so "real time" means today.
+void resetDeskDate(Ui& ui) {
+    const Date realToday = Date::today();
+    try {
+        if (realToday == ui.state.day) {
+            ui.fixedDate = false;
+            setStatus(ui, "Desk date already matches real time (" +
+                              realToday.str() + ")", false);
+            refreshAll(ui);
+            return;
+        }
+        const int expired = advanceDay(ui.state, realToday);
+        ui.storage.save(ui.state);
+        ui.fixedDate = false;
+        std::string message = "Desk date reset to real time (" + realToday.str() + ")";
+        if (expired > 0)
+            message += " (" + std::to_string(expired) + " pickup offer(s) expired)";
+        setStatus(ui, message, false);
+        refreshAll(ui);
+    } catch (const std::exception& error) {
+        setStatus(ui, error.what(), true);
+    }
+}
+
 // Enter on a Catalog row: the same actions as the Catalog buttons, for that book.
 void openBookActions(Ui& ui, const std::string& bookId) {
     Ui* u = &ui;
@@ -2010,8 +2035,12 @@ Component buildCirculation(Ui& ui) {
     });
     auto setDateButton = Button("Set desk date", [u] { openDateForm(*u); },
                                 boxButton());
+    auto resetTimeButton = Button("Reset Time", [u] { resetDeskDate(*u); },
+                                  boxButton());
     auto setDate = Maybe(setDateButton, admin);
-    auto actions = Container::Horizontal({borrow, giveBack, renew, setDate});
+    auto resetTime = Maybe(resetTimeButton, admin);
+    auto actions = Container::Horizontal({borrow, giveBack, renew, setDate,
+                                          resetTime});
 
     // Group titles of the Active view are foldable buttons, like the collapsible
     // groups of the Web UI register.
@@ -2142,7 +2171,7 @@ Component buildCirculation(Ui& ui) {
     auto navigation = CatchEvent(
         focus,
         [u, activeTab, recentTab, returnedTab, borrow, giveBackButton,
-         renewButton, setDateButton, firstRecord,
+         renewButton, setDateButton, resetTimeButton, firstRecord,
          lastRecord](Event event) {
             const auto focusSearch = [u] {
                 u->recordSearchCursor =
@@ -2169,7 +2198,10 @@ Component buildCirculation(Ui& ui) {
                     stops.push_back(giveBackButton);
                     stops.push_back(renewButton);
                 }
-                if (u->role == Role::Admin) stops.push_back(setDateButton);
+                if (u->role == Role::Admin) {
+                    stops.push_back(setDateButton);
+                    stops.push_back(resetTimeButton);
+                }
                 int current = -1;
                 for (std::size_t i = 0; i < stops.size(); ++i) {
                     if (stops[i]->Focused()) {
@@ -2202,7 +2234,8 @@ Component buildCirculation(Ui& ui) {
             const bool onTabs = activeTab->Focused() || recentTab->Focused() ||
                                 returnedTab->Focused();
             const bool onActions = borrow->Focused() || giveBackButton->Focused() ||
-                                   renewButton->Focused() || setDateButton->Focused();
+                                   renewButton->Focused() || setDateButton->Focused() ||
+                                   resetTimeButton->Focused();
             if (event == Event::ArrowDown && onTabs) {
                 if (Component target = firstRecord()) target->TakeFocus();
                 else borrow->TakeFocus();
@@ -2564,6 +2597,7 @@ Component buildHelp(Ui& ui) {
         body.push_back(text("F10              quit (every change is already saved)"));
         body.push_back(separator());
         body.push_back(text("Admin mode adds book and user editing, topic editing and the desk date.") | dim);
+        body.push_back(text("Reset Time puts the desk date back to today's real date.") | dim);
         body.push_back(text("The line-based menu is still available with --cli.") | dim);
         body.push_back(separator());
         body.push_back(hbox({u->helpClose->Render(),

@@ -437,6 +437,14 @@ apply the same idea to 0-available copies, ready/waiting reservations and queue 
 Only the status word or number is wrapped in a `color()` decorator, so the surrounding row
 keeps its normal style and the words still make sense on a monochrome terminal.
 
+Real-world time enters the desk in exactly one place: `Date::today()` uses the standard
+C++ `<ctime>`/`std::localtime` to read the machine's local date, and a new database starts
+on that date. The domain stays day-based (no time of day is stored), which keeps the text
+snapshot deterministic and the acceptance tests stable. Reset Time is not a new domain
+rule: it simply calls the existing `advanceDay(state, Date::today())` path, saves, and
+clears the "fixed date" footer note, so no dependency beyond the C++ standard library is
+introduced.
+
 One FTXUI detail matters for overlays: a `Modal` only receives key events when its content
 is focusable. `ContainerBase::OnEvent` returns early when `!Focused()`, and `Focusable()`
 walks the child tree, so a help overlay that was just a `Renderer` kept its `CatchEvent`

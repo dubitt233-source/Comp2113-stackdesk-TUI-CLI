@@ -279,7 +279,9 @@ bool App::circulation() {
             {"Book", 8, false}, {"User", 8, false}, {"Tier", 8, false},
             {"Borrowed", 11, false}, {"Due", 11, false}, {"Rnw", 4, true}, {"Status", 20, false}
         }, table) << '\n';
-        std::cout << "\n1 Borrow   2 Return   3 Renew   " << (isAdmin() ? "4 Set date   " : "") << "0 Back\n";
+        std::cout << "\n1 Borrow   2 Return   3 Renew   "
+                  << (isAdmin() ? "4 Set date   5 Reset time   " : "")
+                  << "0 Back\n";
         std::string choice;
         if (!tui::readLine("Choice: ", choice)) return false;
         choice = trim(choice);
@@ -288,6 +290,17 @@ bool App::circulation() {
         else if (choice == "2") returnAction();
         else if (choice == "3") renewAction();
         else if (isAdmin() && choice == "4") setDateAction();
+        else if (isAdmin() && choice == "5") {
+            const Date realToday = Date::today();
+            const int expired = advanceDay(state_, realToday);
+            storage_.save(state_);
+            std::string message =
+                "Desk date reset to real time (" + realToday.str() + ")";
+            if (expired > 0)
+                message += " (" + std::to_string(expired) +
+                           " pickup offer(s) expired)";
+            std::cout << tui::paint(message, tui::green) << '\n';
+        }
     }
 }
 

@@ -152,7 +152,7 @@ a terminal, and the Makefile supplies the include path and the threading flag.
 | Overview     | Web-UI-style dashboard: four metric cards (catalog titles, available copies, active loans with the overdue note, ready for pickup with the waiting count), catalog at a glance, pickup queue, loan policies, and quick actions (New loan, Add book/user for admin, open Catalog/Circulation). |
 | Catalog      | Searchable book table with copies, copies left, copies on loan and queue length. A detail view shows the brief, topics and the reservation queue, and offers borrow/reserve; admin can edit the book and its topics. |
 | Users        | Searchable user table with tier and open/overdue counts. The detail view is split below the reader summary: the left half shows the loan history as foldable **Currently borrowed** and **Past loans** groups under one shared Book/Borrowed/Due/Rnw/Status header; the right half shows **Current reservation** with the reserved book id and the reader's Current Position in that title's queue. Offers borrow/return/renew; admin can edit the user. |
-| Circulation  | Loan register showing the book title, reader name, borrowed date, due date and a one-line status such as `5d overdue`, `due in 9d` or `returned 2026-11-20`. A record search box sits at the right of the filter row and narrows the current tab by book or reader id/name. Filter buttons **Active** / **Recent** / **Returned**: Active has foldable *Overdue* and *On loan* groups (overdue first, oldest due date, then on loan due soonest); Recent sorts newest borrow first, with a later same-day checkout on top; Returned sorts newest return first, with a later same-day return on top. Borrow, return, renew, and (admin) set the desk date. |
+| Circulation  | Loan register showing the book title, reader name, borrowed date, due date and a one-line status such as `5d overdue`, `due in 9d` or `returned 2026-11-20`. A record search box sits at the right of the filter row and narrows the current tab by book or reader id/name. Filter buttons **Active** / **Recent** / **Returned**: Active has foldable *Overdue* and *On loan* groups (overdue first, oldest due date, then on loan due soonest); Recent sorts newest borrow first, with a later same-day checkout on top; Returned sorts newest return first, with a later same-day return on top. Borrow, return, renew, and (admin) set the desk date or hit **Reset Time** to return to today's real date. |
 | Reservations | Searchable list of titles (title, author, id or topic) with each title's FIFO queue, position and pickup promise; join or cancel a reservation. The queue table lists each reader as Full Name (ID) with the status to its right, and the "Pick a title to see its FIFO reservation queue." hint sits below the two buttons. |
 | Reports      | Export a CSV report for one user, for all users, or an inventory/queue summary.                                                                                                                                      |
 
@@ -176,6 +176,18 @@ disabled.
 Every successful action is saved immediately by rewriting the snapshot exactly as the
 line-based menu does. A rejected action leaves the data untouched and reports the reason
 in the status footer, in red; a successful one reports it in green.
+
+## Real-time date
+
+The desk is day-based: a loan is due on a date, not at a time, so the only real-world
+input is **today's local date**. `Date::today()` reads it with the standard C++ library
+(`std::chrono` / `std::localtime`), and a fresh database starts on that date. Admin mode
+can move the desk date for demos with **Set desk date**, and **Reset Time** (or option 5
+in the line-based Circulation menu) calls the same `advanceDay` path with `Date::today()`,
+saves the snapshot and tells the footer the date was reset to real time. No dependency
+beyond the C++ standard library is involved, so the repository stays header-only plus the
+vendored FTXUI; the time of day is deliberately not stored, which keeps the text snapshot
+deterministic.
 
 ## TUI layout and key bindings
 

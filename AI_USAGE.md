@@ -70,6 +70,9 @@ Tools used:
     available, amber due within two days, green available/ready, cyan headings, magenta
     reservations) applied only to status words and numbers, with the wording kept so the
     UI still reads in monochrome.
+17. **Real-time date reset.** A Reset Time button (and line-based menu option) that calls
+    the existing `advanceDay` path with `Date::today()`, so the desk returns to the
+    machine's real date without adding any dependency beyond the C++ standard library.
 
 ## Critical reflection on verification
 
@@ -225,4 +228,8 @@ pass and the build stays warning-free under `-Wall -Wextra -Wpedantic` with
   when both are prefilled; keep Book first and User second in Circulation's Return/Renew."
 - "Split the Users detail into equal halves: Loan history on the left, and a Current reservation box on the right with Book and Current Position columns."
 - "Move the Current reservation half left so the separator is centred, and show the reserved book id instead of the long title."
-- "Use colour semantically: red for overdue or 0 available, amber for due-soon, green for available/ready, magenta for reservations; keep the status words so it still works without colour."
+- "Use colour semantically: red for overdue or 0 available, amber for due-soon, green for
+  available/ready, magenta for reservations; keep the status words so it still works
+  without colour."
+- "Add a Reset Time button next to Set desk date that returns the desk date to the real
+  date; make sure it stays within C++ and the Makefile only."
