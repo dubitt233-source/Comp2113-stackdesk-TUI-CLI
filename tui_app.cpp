@@ -31,6 +31,13 @@ using namespace ftxui;
 constexpr int kMaxFields = 6;
 constexpr int kSidebarWidth = 24;
 constexpr int kListWidth = 36;
+// How many rows a searchable field in a dialog shows at once. The full data set
+// can be narrowed by typing, so a compact window is enough.
+constexpr int kPickerRows = 5;
+
+// A field that is a live search instead of plain text: the value is the id, and
+// the label list under the field is rebuilt from the current search text.
+enum class PickerKind { None, Books, Users };
 
 std::string trimText(const std::string& text) {
     const std::size_t first = text.find_first_not_of(" \t\r\n");
@@ -108,6 +115,14 @@ struct Ui {
     std::string formHint;
     std::string formError;
     std::function<void()> formSubmit;
+    std::array<PickerKind, kMaxFields> formPickerKind{};
+    std::array<std::vector<std::string>, kMaxFields> pickerLabels;
+    std::array<std::vector<std::string>, kMaxFields> pickerIds;
+    std::array<std::string, kMaxFields> pickerNote;
+    std::array<int, kMaxFields> pickerSelected{};
+    // Cursor of each dialog field, so a prefilled value is edited from its end
+    // instead of from the first character.
+    std::array<int, kMaxFields> formCursor{};
 
     bool helpOpen = false;
 
@@ -155,15 +170,27 @@ void submitForm(Ui& ui) {
 // Open a modal dialog with labelled text fields. The submit callback reads
 // ui.formValues[0..formFields), performs the action and calls closeForm() when
 // it succeeds; throwing instead leaves the dialog open with a red message.
+// A field whose entry in `pickers` is not PickerKind::None becomes a live
+// search: typing narrows the records listed under the field, Up/Down chooses and
+// Enter copies the chosen id into the field and moves on.
 void openForm(Ui& ui, std::string title, std::vector<std::string> labels,
               std::vector<std::string> values, std::string hint,
-              std::function<void()> submit) {
+              std::function<void()> submit,
+              std::vector<PickerKind> pickers = {}) {
     ui.formTitle = std::move(title);
     ui.formFields = std::min<int>(static_cast<int>(labels.size()), kMaxFields);
     const int fields = static_cast<int>(labels.size());
     for (int i = 0; i < kMaxFields; ++i) {
         ui.formLabels[i] = i < fields ? labels[static_cast<std::size_t>(i)] : "";
         ui.formValues[i] = i < static_cast<int>(values.size()) ? values[static_cast<std::size_t>(i)] : "";
+        ui.formPickerKind[i] = i < static_cast<int>(pickers.size())
+                                   ? pickers[static_cast<std::size_t>(i)]
+                                   : PickerKind::None;
+        ui.pickerSelected[i] = 0;
+        ui.pickerLabels[i].clear();
+        ui.pickerIds[i].clear();
+        ui.pickerNote[i].clear();
+        ui.formCursor[i] = static_cast<int>(ui.formValues[i].size());
     }
     ui.formHint = std::move(hint);
     ui.formError.clear();
@@ -242,6 +269,80 @@ void refreshAll(Ui& ui) {
     refreshHolds(ui);
 }
 
+// --- searchable dialog fields --------------------------------------------
+// Rebuild the suggestion list for one field from its current text. The dialog
+// renderer calls this every frame, so the list follows what is typed.
+void refreshPicker(Ui& ui, int field) {
+    const std::size_t index = static_cast<std::size_t>(field);
+    std::vector<std::string>& labels = ui.pickerLabels[index];
+    std::vector<std::string>& ids = ui.pickerIds[index];
+    labels.clear();
+    ids.clear();
+    ui.pickerNote[index].clear();
+    const PickerKind kind = ui.formPickerKind[index];
+    const std::string term = trimText(ui.formValues[index]);
+    if (kind == PickerKind::Books) {
+        for (const BookRow& row : listBooks(ui.state, term)) {
+            labels.push_back(row.id + "  " + shortText(row.title, 26));
+            ids.push_back(row.id);
+        }
+    } else if (kind == PickerKind::Users) {
+        for (const UserRow& row : listUsers(ui.state, term)) {
+            labels.push_back(row.id + "  " + shortText(row.name, 20) + "  (" +
+                             tierName(row.tier) + ")");
+            ids.push_back(row.id);
+        }
+    } else {
+        return;
+    }
+    if (ids.size() > static_cast<std::size_t>(kPickerRows)) {
+        ui.pickerNote[index] =
+            "+" + std::to_string(ids.size() - static_cast<std::size_t>(kPickerRows)) +
+            " more; keep typing to narrow";
+        labels.resize(static_cast<std::size_t>(kPickerRows));
+        ids.resize(static_cast<std::size_t>(kPickerRows));
+    }
+    if (ids.empty()) {
+        labels.push_back("(no matching record)");
+        ids.emplace_back();
+    }
+    ui.pickerSelected[index] = clampTo(ui.pickerSelected[index], 0,
+                                       static_cast<int>(ids.size()) - 1);
+}
+
+void bumpPicker(Ui& ui, int field, int delta) {
+    const std::size_t index = static_cast<std::size_t>(field);
+    const int size = static_cast<int>(ui.pickerIds[index].size());
+    if (size <= 1) return;
+    ui.pickerSelected[index] = clampTo(ui.pickerSelected[index] + delta, 0, size - 1);
+}
+
+void advanceFormField(Ui& ui, int field) {
+    if (field + 1 < ui.formFields) {
+        ui.formInputs[static_cast<std::size_t>(field) + 1]->TakeFocus();
+    } else {
+        submitForm(ui);
+    }
+}
+
+// Copy the highlighted suggestion into the field, then move to the next field
+// (or submit on the last one), like Enter on an ordinary form field.
+void choosePicker(Ui& ui, int field) {
+    const std::size_t index = static_cast<std::size_t>(field);
+    std::vector<std::string>& ids = ui.pickerIds[index];
+    if (!ids.empty()) {
+        const int selected = clampTo(ui.pickerSelected[index], 0,
+                                     static_cast<int>(ids.size()) - 1);
+        const std::string& id = ids[static_cast<std::size_t>(selected)];
+        if (!id.empty()) {
+            ui.formValues[index] = id;
+            ui.formCursor[index] = static_cast<int>(id.size());
+            ui.pickerSelected[index] = 0;
+        }
+    }
+    advanceFormField(ui, field);
+}
+
 // --- current selections ---------------------------------------------------
 std::string catalogBookId(const Ui& ui) {
     if (ui.catalogRows.empty()) return "";
@@ -306,10 +407,12 @@ void toggleRole(Ui& ui) {
 }
 
 // --- actions and modal dialogs -------------------------------------------
-void openBorrowForm(Ui& ui, const std::string& book) {
+void openBorrowForm(Ui& ui, const std::string& book,
+                    const std::string& user = "") {
     Ui* u = &ui;
-    openForm(ui, "Borrow a title", {"Book ID", "User ID"}, {book, ""},
-             "The due date follows the reader's tier: 14 days for students, 28 for faculty.",
+    openForm(ui, "Borrow a title",
+             {"Book (id or title)", "User (id or name)"}, {book, user},
+             "Type part of an ID or name: Up/Down selects a match, Enter takes it and moves on.",
              [u] {
                  const std::string bookId = trimText(u->formValues[0]);
                  const std::string userId = trimText(u->formValues[1]);
@@ -319,7 +422,8 @@ void openBorrowForm(Ui& ui, const std::string& book) {
                  } catch (const std::exception& error) {
                      u->formError = error.what();
                  }
-             });
+             },
+             {PickerKind::Books, PickerKind::Users});
 }
 
 void openReturnForm(Ui& ui, const std::string& book, const std::string& user) {
@@ -865,6 +969,12 @@ Component buildUsers(Ui& ui) {
                                "search id, name, tier or contact", searchOption);
     auto add = Maybe(Button("Add user", [u] { openAddUserForm(*u); },
                             boxButton()), admin);
+    // Same action as the Catalog Borrow button, with the selected reader filled
+    // in and the title chosen through the searchable dialog below.
+    auto borrowBook = Button("Borrow book", [u] {
+        refreshUsers(*u);
+        openBorrowForm(*u, "", selectedUserId(*u));
+    }, boxButton());
     auto giveBack = Button("Return book", [u] {
         refreshUsers(*u);
         openReturnForm(*u, "", selectedUserId(*u));
@@ -877,7 +987,7 @@ Component buildUsers(Ui& ui) {
         refreshUsers(*u);
         openEditUserForm(*u, selectedUserId(*u));
     }, boxButton()), admin);
-    auto actions = Container::Horizontal({giveBack, renew, edit, add});
+    auto actions = Container::Horizontal({borrowBook, giveBack, renew, edit, add});
     Component list = focusSwitch(Menu(&ui.userLabels, &ui.userSelected),
                                  [actions] { actions->TakeFocus(); },
                                  [u] { u->userSearchInput->TakeFocus(); });
@@ -1022,14 +1132,32 @@ Component buildForm(Ui& ui) {
     for (int i = 0; i < kMaxFields; ++i) {
         InputOption option = InputOption::Spacious();
         option.multiline = false;
-        option.on_enter = [u, i] {
-            if (i + 1 < u->formFields)
-                u->formInputs[static_cast<std::size_t>(i) + 1]->TakeFocus();
-            else
-                submitForm(*u);
-        };
-        ui.formInputs[static_cast<std::size_t>(i)] =
+        option.cursor_position = &ui.formCursor[static_cast<std::size_t>(i)];
+        option.on_change = [u, i] { u->pickerSelected[static_cast<std::size_t>(i)] = 0; };
+        option.on_enter = [u, i] { advanceFormField(*u, i); };
+        Component input =
             Input(&ui.formValues[static_cast<std::size_t>(i)], "", option);
+        // The wrapper is created once for every slot; whether a slot behaves as
+        // a searchable picker is decided by openForm at runtime (a form opened
+        // later can mark any field as PickerKind::Books/Users).
+        input = CatchEvent(input, [u, i](Event event) {
+            const std::size_t index = static_cast<std::size_t>(i);
+            if (u->formPickerKind[index] == PickerKind::None) return false;
+            if (event == Event::ArrowDown) {
+                bumpPicker(*u, i, +1);
+                return true;
+            }
+            if (event == Event::ArrowUp) {
+                bumpPicker(*u, i, -1);
+                return true;
+            }
+            if (event == Event::Return) {
+                choosePicker(*u, i);
+                return true;
+            }
+            return false;
+        });
+        ui.formInputs[static_cast<std::size_t>(i)] = input;
     }
     auto submit = Button("Submit", [u] { submitForm(*u); }, boxButton());
     auto cancel = Button("Cancel", [u] { closeForm(*u); }, boxButton());
@@ -1043,12 +1171,35 @@ Component buildForm(Ui& ui) {
     ui.formFocus = Container::Vertical(std::move(fields));
     auto view = Renderer(ui.formFocus, [u, submit, cancel] {
         Elements rows;
-        for (int i = 0; i < u->formFields; ++i)
+        for (int i = 0; i < u->formFields; ++i) {
+            const std::size_t index = static_cast<std::size_t>(i);
             rows.push_back(hbox({
-                text(u->formLabels[static_cast<std::size_t>(i)]) |
-                    size(WIDTH, EQUAL, 20),
-                u->formInputs[static_cast<std::size_t>(i)]->Render() | flex,
+                text(u->formLabels[index]) | size(WIDTH, EQUAL, 22),
+                u->formInputs[index]->Render() | flex,
             }));
+            if (u->formPickerKind[index] == PickerKind::None) continue;
+            // Show the live suggestions only while the field is being edited,
+            // which keeps the dialog compact and leaves the other field visible.
+            if (!u->formInputs[index]->Focused()) continue;
+            refreshPicker(*u, i);
+            const std::vector<std::string>& ids = u->pickerIds[index];
+            if (ids.empty() || ids.front().empty()) {
+                rows.push_back(hbox({text(""), text("   no matching record") | dim}));
+                continue;
+            }
+            Elements matches;
+            matches.reserve(ids.size());
+            for (std::size_t k = 0; k < ids.size(); ++k) {
+                Element row = text(u->pickerLabels[index][k]);
+                if (static_cast<int>(k) == u->pickerSelected[index]) row |= inverted;
+                matches.push_back(row);
+            }
+            rows.push_back(hbox({text(""),
+                                 vbox(std::move(matches)) | border |
+                                     size(WIDTH, LESS_THAN, 64)}));
+            if (!u->pickerNote[index].empty())
+                rows.push_back(hbox({text(""), text("   " + u->pickerNote[index]) | dim}));
+        }
         Elements body;
         body.push_back(text(" " + u->formTitle) | bold | color(Color::Cyan));
         body.push_back(separator());

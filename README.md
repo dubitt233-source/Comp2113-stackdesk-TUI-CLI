@@ -149,7 +149,7 @@ a terminal, and the Makefile supplies the include path and the threading flag.
 | ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Overview     | Catalog titles, users, total copies, copies on loan, overdue loans, readers waiting in queues. Admin can add a book or a user from here.                                                                             |
 | Catalog      | Searchable book table with copies, copies left, copies on loan and queue length. A detail view shows the brief, topics and the reservation queue, and offers borrow/reserve; admin can edit the book and its topics. |
-| Users        | Searchable user table with tier and open/overdue counts. A detail view shows the loan history and offers return/renew; admin can edit the user.                                                                      |
+| Users        | Searchable user table with tier and open/overdue counts. A detail view shows the loan history and offers borrow/return/renew; admin can edit the user.                                                              |
 | Circulation  | Every loan with borrowed date, due date, renewal count and status (On loan / Overdue / Returned). Borrow, return, renew, and (admin) set the desk date.                                                              |
 | Reservations | A title's FIFO queue, position and pickup promise; join or cancel a reservation.                                                                                                                                     |
 | Reports      | Export a CSV report for one user, for all users, or an inventory/queue summary.                                                                                                                                      |
@@ -179,6 +179,13 @@ Forms — add book, add user, edit book, edit user, edit topics, set desk date, 
 return, renew, join the waiting queue and cancel a reservation — open as modal dialogs
 with labelled text fields and Submit/Cancel buttons. Invalid input is reported inline in
 red and does not close the dialog.
+
+The Borrow dialog is special: its Book and User fields are live searches, the same idea
+as the search bar on the Catalog screen. Typing part of an id, title, name or tier shows
+the matching records under the field; `Up`/`Down` moves through them and `Enter` takes
+the highlighted record and moves to the next field. The Catalog and Circulation
+`Borrow` buttons and the Users screen `Borrow book` button all open this dialog, with the
+currently selected record already filled in.
 
 ## How the code meets the technical requirements
 

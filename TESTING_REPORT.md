@@ -173,11 +173,13 @@ refusing to start; the live case is simulated with two `Storage` objects in one 
 The full-screen event loop cannot be driven by a plain C++ assertion, so during
 development it was driven through a temporary pseudo-terminal harness that checked:
 startup and F10 quit; the help overlay opening and closing; the F2 role switch; a borrow
-entered entirely through the modal form and written to the snapshot; an admin add-book
-through the overview form; an all-users CSV export from the Reports screen; and the piped
-fallback to the line-based menu. The harness is not part of the repository because the
-submission is C++ and a `Makefile` only; the same layout is asserted deterministically by
-the frame checks above.
+entered entirely through the modal form and written to the snapshot; the searchable Book
+and User fields of the Borrow dialog (typing narrows the suggestions, `Up`/`Down` moves
+the highlight and `Enter` takes the record); the same dialog opened from the Users screen
+`Borrow book` button; an admin add-book through the overview form; an all-users CSV export
+from the Reports screen; and the piped fallback to the line-based menu. The harness is not
+part of the repository because the submission is C++ and a `Makefile` only; the same
+layout is asserted deterministically by the frame checks above.
 
 ## Results
 

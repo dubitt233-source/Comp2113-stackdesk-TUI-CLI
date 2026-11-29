@@ -308,45 +308,61 @@ while a form is open, so the two overlays are never both active.
 
 ## Modal forms and inline errors
 
-Every form uses one component, `buildForm`, with six reusable input slots:
+Every form uses one component, `buildForm`, with six reusable input slots. Each slot is an
+`Input` wrapped in a `CatchEvent`; the wrapper is installed once and consults the field
+kind when an event arrives:
 
 ~~~cpp
-Component buildForm(Ui& ui) {
-    Ui* u = &ui;
-    for (int i = 0; i < kMaxFields; ++i) {
-        InputOption option = InputOption::Spacious();
-        option.multiline = false;
-        option.on_enter = [u, i] {
-            if (i + 1 < u->formFields)
-                u->formInputs[static_cast<std::size_t>(i) + 1]->TakeFocus();
-            else
-                submitForm(*u);
-        };
-        ui.formInputs[static_cast<std::size_t>(i)] =
-            Input(&ui.formValues[static_cast<std::size_t>(i)], "", option);
-    }
-    auto submit = Button("Submit", [u] { submitForm(*u); }, boxButton());
-    auto cancel = Button("Cancel", [u] { closeForm(*u); }, boxButton());
-    Components fields;
-    for (int i = 0; i < kMaxFields; ++i) {
-        fields.push_back(Maybe(ui.formInputs[static_cast<std::size_t>(i)],
-                               [u, i] { return u->formOpen && i < u->formFields; }));
-    }
-    fields.push_back(submit);
-    fields.push_back(cancel);
-    ui.formFocus = Container::Vertical(std::move(fields));
+for (int i = 0; i < kMaxFields; ++i) {
+    InputOption option = InputOption::Spacious();
+    option.multiline = false;
+    option.cursor_position = &ui.formCursor[static_cast<std::size_t>(i)];
+    option.on_change = [u, i] {
+        u->pickerSelected[static_cast<std::size_t>(i)] = 0;
+    };
+    option.on_enter = [u, i] { advanceFormField(*u, i); };
+    Component input =
+        Input(&ui.formValues[static_cast<std::size_t>(i)], "", option);
+    input = CatchEvent(input, [u, i](Event event) {
+        const std::size_t index = static_cast<std::size_t>(i);
+        if (u->formPickerKind[index] == PickerKind::None) return false;
+        if (event == Event::ArrowDown) { bumpPicker(*u, i, +1); return true; }
+        if (event == Event::ArrowUp)   { bumpPicker(*u, i, -1); return true; }
+        if (event == Event::Return)    { choosePicker(*u, i); return true; }
+        return false;
+    });
+    ui.formInputs[static_cast<std::size_t>(i)] = input;
+}
 ~~~
 
-A form is data: `openForm` stores a title, up to six labels, initial values, a hint and a
-submit callback in `Ui`; `formOpen` shows the modal. `Maybe` hides slots that the current
-form does not use, which is why one component serves borrow, reserve, add book, add user,
-edit book, edit user, topics and set-date dialogs. Enter in a text field advances to the
-next field and submits on the last one, so a whole action can be completed without the
-mouse or Tab. `submitForm` invokes the callback in a `try`/`catch`, storing `error.what()`
-in `ui.formError`; the renderer prints that text in red inside the dialog and the dialog
-stays open. On success the action calls `afterChange`, which saves the snapshot and closes
-the form. No validation is duplicated in the UI: the domain functions remain the single
-source of truth for what is legal.
+A form is data: `openForm` stores a title, up to six labels, initial values, a hint, a
+submit callback and a per-field `PickerKind` in `Ui`; `formOpen` shows the modal. `Maybe`
+hides slots that the current form does not use, which is why one component serves borrow,
+reserve, add book, add user, edit book, edit user, topics and set-date dialogs. Enter in a
+text field advances to the next field and submits on the last one, so a whole action can
+be completed without the mouse or Tab. `submitForm` invokes the callback in a
+`try`/`catch`, storing `error.what()` in `ui.formError`; the renderer prints that text in
+red inside the dialog and the dialog stays open. On success the action calls
+`afterChange`, which saves the snapshot and closes the form. No validation is duplicated
+in the UI: the domain functions remain the single source of truth for what is legal.
+
+### Searchable fields inside a dialog
+
+The Borrow dialog is a live search, not two plain text boxes. `openForm` marks its first
+two slots as `PickerKind::Books` and `PickerKind::Users`; the dialog renderer then calls
+`refreshPicker`, which reuses the same `listBooks` / `listUsers` search as the Catalog and
+Users screens and rebuilds the label and id vectors for the focused field. Typing narrows
+the suggestions, `Up`/`Down` move the highlighted row, and `Enter` copies the chosen id
+into the field and advances to the next one. Only the focused field shows its list, so the
+dialog stays compact, and the visible window is capped at `kPickerRows` rows with a note
+counting the matches that are hidden.
+
+The wrapper in the snippet above is created for every slot at start-up, and the
+`PickerKind` test happens when the event arrives. That detail matters: checking the kind
+while `buildForm` runs would always see `None`, because dialogs are opened later, so the
+wrapper would never be installed and `Enter` would silently fall through to the plain
+`Input`. The bug looked like "the search works but Enter does not select" and was found by
+driving the dialog through a pseudo-terminal.
 
 ## The event loop and headless rendering
 

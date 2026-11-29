@@ -40,6 +40,9 @@ Tools used:
 8. **Headless rendering and frame checks.** Rendering the element tree to a string
    without a terminal, exposed as `--frame`/`--frame-section` and re-used by the test
    suite so screen layout can be asserted deterministically.
+9. **Searchable dialog fields.** Making the Book and User fields of the Borrow dialog
+   live searches over the catalog and the roster, with filtered suggestions and
+   keyboard selection, and adding the same Borrow action to the Users screen.
 
 ## Critical reflection on verification
 
@@ -87,6 +90,13 @@ found only by compiling and running:
   action bar) in an explicit cycle, and form inputs advance on Enter. This was found only
   by driving the real TUI through a pseudo-terminal; the headless frame checks cannot see
   keyboard routing.
+- **A dialog wrapper built too early did nothing.** The searchable Book/User fields first
+  looked correct but Enter just moved to the next field without selecting a suggestion.
+  The `CatchEvent` that intercepts `Up`/`Down`/`Return` was added inside `buildForm`,
+  which runs once at start-up, before any dialog marked a field as a picker, so the
+  wrapper was never installed. The fix is to wrap every field once and let the handler
+  consult the field kind at event time; typing, the suggestion list, arrow selection and
+  submission were then checked end-to-end through a pty.
 - **A killed process looked like a locked program.** Running the built program outside the
   test harness exposed a persistence bug that the tests could not: closing the terminal
   window kills the process before its destructors run, so the lock directory next to the
@@ -123,3 +133,6 @@ pass and the build stays warning-free under `-Wall -Wextra -Wpedantic` with
   with C++ and make only."
 - "When I run the program it says it is locked. Find out why, fix it so a closed terminal
   does not leave the desk permanently locked, and keep refusing a real second process."
+- "Make the Book and User fields in the Borrow dialog work like search bars that narrow
+  the options as I type, and add a Borrow book button to the Users page next to Return
+  book."
