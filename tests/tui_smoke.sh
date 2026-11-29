@@ -3,6 +3,7 @@
 # util-linux `script`. Run from the repository root on Linux.
 set -u
 cd "$(dirname "$0")/.." || exit 1
+ROOT=$(pwd)
 fails=0
 check() { # check <ok:0|1> <name>
   if [ "$1" -eq 0 ]; then echo "PASS $2"; else echo "FAIL $2"; fails=$((fails+1)); fi
@@ -98,7 +99,7 @@ rm -f /tmp/report.csv /tmp/tuiG.db /tmp/tuiG.db.bak; rm -rf /tmp/report.csv /tmp
   sleep 0.2; printf '\r'     # Enter: export
   sleep 0.8
   printf '\033[21~'; sleep 0.3; printf '\n'
-) | timeout 30 script -q -e -c "cd /tmp && '/mnt/d/library management system in C++/Stackdesk in Terminal/stackdesk' --db /tmp/tuiG.db --seed --date 2026-11-01" /tmp/tuiG.log >/dev/null 2>&1
+) | timeout 30 script -q -e -c "cd /tmp && '$ROOT/stackdesk' --db /tmp/tuiG.db --seed --date 2026-11-01" /tmp/tuiG.log >/dev/null 2>&1
 status=$?
 grep -q 'book_id,user_id,tier' /tmp/report.csv 2>/dev/null; check $? "reports screen exports all users to CSV (exit $status)"
 plain /tmp/tuiG.log > /tmp/tuiG.txt

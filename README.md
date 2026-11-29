@@ -70,6 +70,10 @@ full-screen frame, `make test` builds and runs the C++ test suite, `make smoke` 
 optional pseudo-terminal checks of the full-screen interface on Linux, and `make clean`
 removes build output.
 
+Object files are platform-specific. Only when moving the same working copy between a
+Windows and a Linux build (for example from MinGW to WSL), run `make clean` first; a
+fresh clone on the CS Academy server never needs this.
+
 ## Third-party library
 
 The TUI is built on FTXUI, vendored inside the repository as one self-contained header:
