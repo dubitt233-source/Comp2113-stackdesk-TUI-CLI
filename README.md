@@ -185,6 +185,11 @@ reports the failing line. A missing primary with a backup present is refused rat
 than silently started empty. A second desk process cannot open the same database
 until the first exits.
 
+The lock directory records the id of the process that owns it, so a directory left
+behind by a process that was killed (closing the terminal window is the usual cause) is
+detected and recovered automatically on the next start instead of blocking it. Only a
+lock owned by a still-running process is refused.
+
 The TUI and the line-based menu share this format; switching between them changes only
 the presentation layer, never the file.
 

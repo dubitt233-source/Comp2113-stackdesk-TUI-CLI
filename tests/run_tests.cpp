@@ -156,6 +156,29 @@ void testStorage(const fs::path& folder) {
     }
 }
 
+// The desk keeps a lock directory next to the snapshot. A process that was
+// killed (closing the terminal window is the usual cause) leaves that directory
+// behind; it must be recovered instead of blocking every later run, while a
+// lock held by a running process must still be refused.
+void testLocks(const fs::path& folder) {
+    const fs::path db = folder / "locked.db";
+    const fs::path lock = fs::path(db.string() + ".lock");
+
+    fs::create_directories(lock);
+    {
+        Storage storage(db);
+        const State s = storage.load(Date::parse("2026-01-01"));
+        check(s.books.empty(), "a stale lock directory is recovered");
+    }
+    check(!fs::exists(lock), "the lock directory is removed when the desk closes");
+
+    {
+        Storage first(db);
+        expectThrow([&] { Storage second(db); }, "a lock held by a live process is refused");
+        check(fs::exists(lock), "a refused attempt leaves the live lock in place");
+    }
+}
+
 void testReports() {
     State s = sample();
     Policies rules;
@@ -210,6 +233,7 @@ int main() {
     testOverdue();
     testReservations();
     testStorage(folder);
+    testLocks(folder);
     testReports();
     testCsvEscaping();
     testTuiFrame(folder);

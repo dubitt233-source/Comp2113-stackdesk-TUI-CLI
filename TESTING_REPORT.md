@@ -1,8 +1,9 @@
 # StackDesk System Testing Report
 
-The terminal desk passed **44 of 44** automated checks on Linux with GCC 13 and the
+The terminal desk passed **48 of 48** automated checks on Linux with GCC 13 and the
 `-std=c++17 -pedantic-errors` flags. The 39 existing domain checks are unchanged; five
-new headless TUI checks exercise the full-screen interface. The test suite is itself a
+new headless TUI checks exercise the full-screen interface, and four lock-lifecycle
+checks cover the database lock. The test suite is itself a
 C++ program (`tests/run_tests.cpp`) linked against the same library objects as the
 application, so it needs no Python, shell, or other runtime. Run it with:
 
@@ -11,7 +12,7 @@ make test
 ~~~
 
 The counts were confirmed on Ubuntu 24.04.1 (WSL2) with g++ 13.3.0 and re-run on
-Windows/MinGW with g++ 15.2.0; both builds reported `44 passed, 0 failed`.
+Windows/MinGW with g++ 15.2.0; both builds reported `48 passed, 0 failed`.
 
 ## Test strategy
 
@@ -156,6 +157,19 @@ database. Nothing is displayed and no key is pressed.
 | TUI catalog frame has the search box | The catalog frame contains `Search`. |
 | TUI frame has the section menu | The frame contains `Reservations`, proving the sidebar is drawn. |
 
+### Lock lifecycle checks (part of `make test`)
+
+The desk writes a lock directory next to the snapshot. The tests create that directory
+by hand to simulate a process that was killed, then verify the desk recovers instead of
+refusing to start; the live case is simulated with two `Storage` objects in one process.
+
+| Check | Expected behaviour |
+| --- | --- |
+| a stale lock directory is recovered | Constructing `Storage` over a leftover lock directory succeeds and the snapshot loads normally. |
+| the lock directory is removed when the desk closes | Releasing `Storage` deletes the lock directory. |
+| a lock held by a live process is refused | A second `Storage` on the same path throws instead of silently sharing the database. |
+| a refused attempt leaves the live lock in place | The refusing attempt does not delete the owner's lock directory. |
+
 ### Interactive smoke checks (optional, Linux only)
 
 `tests/tui_smoke.sh` drives the real event loop through a pseudo-terminal. The 15 checks
@@ -187,17 +201,17 @@ TUI smoke tests: 15 of 15 passed
 
 ## Results
 
-All 44 checks passed:
+All 48 checks passed:
 
 ~~~
 $ make test
-44 passed, 0 failed
+48 passed, 0 failed
 ~~~
 
 The build is warning-free under `-std=c++17 -pedantic-errors -I. -O2 -Wall -Wextra
 -Wpedantic` (with `-pthread` added for the TUI translation unit and the final link) on
 Ubuntu 24.04.1 with g++ 13.3.0. The vendored header is addressed by its
-repository-relative path, so no extra include flag is needed. The five TUI frame checks
-and the 39 domain checks also reported `44 passed, 0 failed` on Windows/MinGW g++ 15.2.0,
-where only the third-party translation unit relaxes `-pedantic-errors` to work around the
+repository-relative path, so no extra include flag is needed. The 39 domain, five TUI and
+four lock checks also reported `48 passed, 0 failed` on Windows/MinGW g++ 15.2.0, where
+only the third-party translation unit relaxes `-pedantic-errors` to work around the
 vendored header's `NOMINMAX` redefinition.

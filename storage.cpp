@@ -1,10 +1,65 @@
 #include "storage.h"
 #include <algorithm>
+#include <cerrno>
 #include <fstream>
 #include <set>
 #include <utility>
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#else
+#include <signal.h>
+#include <unistd.h>
+#endif
 namespace desk {
 namespace {
+// The lock directory contains the id of the process that owns it. A directory
+// left behind by a process that was killed (for example by closing the
+// terminal window) must not block every later run, so the owner is checked for
+// liveness before a lock is refused.
+const char* const kOwnerFile = "owner";
+
+long long currentProcessId() {
+#ifdef _WIN32
+    return static_cast<long long>(GetCurrentProcessId());
+#else
+    return static_cast<long long>(::getpid());
+#endif
+}
+
+bool processIsAlive(long long pid) {
+    if (pid <= 0) return false;
+#ifdef _WIN32
+    HANDLE handle = OpenProcess(PROCESS_QUERY_INFORMATION, FALSE,
+                                static_cast<DWORD>(pid));
+    if (handle == nullptr) return GetLastError() == ERROR_ACCESS_DENIED;
+    DWORD exitCode = 0;
+    const bool alive = GetExitCodeProcess(handle, &exitCode) != 0 &&
+                       exitCode == STILL_ACTIVE;
+    CloseHandle(handle);
+    return alive;
+#else
+    if (::kill(static_cast<pid_t>(pid), 0) == 0) return true;
+    return errno == EPERM;  // exists but belongs to another user
+#endif
+}
+
+long long readOwner(const fs::path& directory) {
+    std::ifstream in(directory / kOwnerFile);
+    long long pid = 0;
+    if (!(in >> pid)) return 0;
+    return pid;
+}
+
+void writeOwner(const fs::path& directory) {
+    std::ofstream out(directory / kOwnerFile, std::ios::trunc);
+    if (out) out << currentProcessId() << '\n';
+}
 fs::path normalPath(const fs::path& p) {
     require(p.has_filename() && p.filename() != "." && p.filename() != "..", "expected a file path");
     return fs::canonical(fs::absolute(p).parent_path()) / p.filename();
@@ -143,7 +198,39 @@ std::string serialize(const State& s) {
 }
 }
 PathLock::PathLock(fs::path directory) : directory_(std::move(directory)) {
-    require(fs::create_directory(directory_), "path is locked: " + directory_.string());
+    std::error_code error;
+    if (fs::create_directory(directory_, error)) {
+        writeOwner(directory_);
+        return;
+    }
+    if (error)
+        throw std::runtime_error("cannot create lock " + directory_.string() + ": " + error.message());
+    // The directory exists. If its recorded owner is still running, the desk is
+    // genuinely open elsewhere; otherwise the previous process was killed and
+    // the lock is stale, so recover it instead of refusing to start.
+    const long long owner = readOwner(directory_);
+    if (owner > 0 && processIsAlive(owner)) {
+        throw std::runtime_error(
+            "the desk is already open in another process (pid " +
+            std::to_string(owner) + "); close it first, or delete " +
+            directory_.string() + " if that process no longer exists");
+    }
+    // Move the stale directory aside with rename(): it is atomic, so two
+    // processes starting together cannot both recover the same lock.
+    const fs::path stale = directory_.string() + ".stale." +
+                           std::to_string(currentProcessId());
+    std::error_code ignored;
+    fs::remove_all(stale, ignored);
+    fs::rename(directory_, stale, error);
+    if (error)
+        throw std::runtime_error("path is locked: " + directory_.string() +
+                                 " (delete it if no other StackDesk process is running)");
+    fs::remove_all(stale, ignored);
+    if (!fs::create_directory(directory_, error)) {
+        const std::string detail = error ? ": " + error.message() : "";
+        throw std::runtime_error("cannot create lock " + directory_.string() + detail);
+    }
+    writeOwner(directory_);
 }
 PathLock::~PathLock() {
     std::error_code ignored;

@@ -87,6 +87,13 @@ found only by compiling and running:
   action bar) in an explicit cycle, and form inputs advance on Enter. This was found only
   by driving the real TUI through a pseudo-terminal; the headless frame checks cannot see
   keyboard routing.
+- **A killed process looked like a locked program.** Running the built program outside the
+  test harness exposed a persistence bug that the tests could not: closing the terminal
+  window kills the process before its destructors run, so the lock directory next to the
+  snapshot survived and every later start printed `path is locked`. The lock directory now
+  stores the owner process id; on start the id is checked for liveness, a stale directory
+  is moved aside atomically and recovered, and only a lock owned by a running process is
+  refused. Four regression checks in `tests/run_tests.cpp` cover both halves.
 - **What a frame cannot show.** A pty-driven smoke script (`tests/tui_smoke.sh`) was
   added for the paths that need the actual event loop: startup and F10 quit, the help
   overlay, the F2 role switch, a borrow typed entirely through the modal form and saved
@@ -112,3 +119,5 @@ pass and the build stays warning-free under `-Wall -Wextra -Wpedantic` with
 - "Add a way to render a single TUI frame to standard output without a terminal, so the
   layout can be checked and captured deterministically, and keep `make test` working
   with C++ and make only."
+- "When I run the program it says it is locked. Find out why, fix it so a closed terminal
+  does not leave the desk permanently locked, and keep refusing a real second process."
