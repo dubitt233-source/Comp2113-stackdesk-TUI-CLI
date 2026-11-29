@@ -187,3 +187,6 @@ pass and the build stays warning-free under `-Wall -Wextra -Wpedantic` with
   end -> second box start -> second box end -> Submit, with Left reversing the loop."
 - "Keep the arrows moving the text cursor inside the boxes; only when it reaches the first
   or last letter should they move to the next part of that cycle."
+- "Add the Catalog-style search box to the top of the Reservations page, replacing the
+  hint line (which can go below the two buttons) and filtering by title, author, id or
+  topic."

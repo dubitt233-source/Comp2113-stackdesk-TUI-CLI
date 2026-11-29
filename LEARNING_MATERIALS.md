@@ -391,7 +391,9 @@ The record search is a plain `Input` in the same `Container::Horizontal` as the 
 buttons, so `Tab` reaches it after `Returned`. `refreshLoans` reads the search text and
 drops rows whose book id/title and reader id/name do not contain it; because every count
 and group label is derived from those filtered vectors, the whole register follows the
-search without a second code path.
+search without a second code path. The Reservations page does the same with
+`listBooks(state, holdSearch)` — the exact search used by Catalog (id, title, author,
+topics) — so the reservation list and the catalog cannot drift apart.
 
 The final check is another `Modal`, layered between the form and the help overlay. For
 the five loan/hold dialogs, `submitForm` no longer calls the domain function directly:

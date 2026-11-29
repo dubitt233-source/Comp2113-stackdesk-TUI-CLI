@@ -130,6 +130,8 @@ struct Ui {
     std::vector<std::string> holdLabels;
     std::vector<std::string> holdIds;
     std::vector<BookRow> holdRows;
+    std::string holdSearch;
+    Component holdSearchInput;
     int holdSelected = 0;
 
     std::string reportPath{"report.csv"};
@@ -492,7 +494,7 @@ void refreshLoans(Ui& ui) {
 }
 
 void refreshHolds(Ui& ui) {
-    ui.holdRows = listBooks(ui.state, "");
+    ui.holdRows = listBooks(ui.state, ui.holdSearch);
     ui.holdLabels.clear();
     ui.holdIds.clear();
     for (const BookRow& row : ui.holdRows) {
@@ -500,7 +502,9 @@ void refreshHolds(Ui& ui) {
         ui.holdIds.push_back(row.id);
     }
     if (ui.holdIds.empty()) {
-        ui.holdLabels.push_back("(no books in the catalog)");
+        ui.holdLabels.push_back(trimText(ui.holdSearch).empty()
+                                    ? "(no books in the catalog)"
+                                    : "(no matching books)");
         ui.holdIds.emplace_back();
     }
     ui.holdSelected = clampTo(ui.holdSelected, 0,
@@ -1986,6 +1990,11 @@ Component buildCirculation(Ui& ui) {
 
 Component buildReservations(Ui& ui) {
     Ui* u = &ui;
+    InputOption searchOption = InputOption::Default();
+    searchOption.multiline = false;
+    searchOption.on_change = [u] { u->holdSelected = 0; };
+    ui.holdSearchInput = Input(&ui.holdSearch,
+                               "search title, author, id or topic", searchOption);
     auto join = Button("Join the queue", [u] {
         refreshHolds(*u);
         openReserveForm(*u, holdBookId(*u));
@@ -2002,22 +2011,24 @@ Component buildReservations(Ui& ui) {
     };
     Component list = focusSwitch(Menu(&ui.holdLabels, &ui.holdSelected, holdOption),
                                  [actions] { actions->TakeFocus(); },
-                                 [actions] { actions->TakeFocus(); });
-    Component bar = focusSwitch(actions, [list] { list->TakeFocus(); },
+                                 [u] { u->holdSearchInput->TakeFocus(); });
+    Component bar = focusSwitch(actions, [u] { u->holdSearchInput->TakeFocus(); },
                                 [list] { list->TakeFocus(); });
     ui.holdMenu = list;
-    auto focus = Container::Vertical({list, bar});
+    auto focus = Container::Vertical({ui.holdSearchInput, list, bar});
     return Renderer(focus, [u, actions] {
         refreshHolds(*u);
         const BookRow* book = selectedHoldBook(*u);
         Elements body;
-        body.push_back(text("Pick a title to see its FIFO reservation queue.") | dim);
+        body.push_back(hbox({text("Search  "),
+                             u->holdSearchInput->Render() | flex}));
         body.push_back(separator());
         body.push_back(hbox({u->holdMenu->Render() | border |
                                  size(WIDTH, EQUAL, kListWidth),
                              holdDetail(*u, book) | border | flex}) | flex);
         body.push_back(separator());
         body.push_back(actions->Render());
+        body.push_back(text("Pick a title to see its FIFO reservation queue.") | dim);
         return vbox(std::move(body)) | flex;
     });
 }
