@@ -1,0 +1,1242 @@
+// Full-screen terminal interface for StackDesk, built on the vendored,
+// header-only FTXUI library (see third_party/ftxui/README.md).
+//
+// This is the only translation unit that defines FTXUI_IMPLEMENTATION. Every
+// screen is a declarative tree of FTXUI Components whose Renderer lambdas read
+// the desk state; actions call the same domain functions in desk.h as the
+// line-based menu in app.cpp. No domain rule lives in this file.
+#include <algorithm>
+#include <array>
+#include <cstddef>
+#include <functional>
+#include <iostream>
+#include <string>
+#include <utility>
+#include <vector>
+
+#define FTXUI_IMPLEMENTATION
+#include "ftxui_all.hpp"
+
+#include "app.h"
+#include "desk.h"
+#include "storage.h"
+
+namespace desk {
+namespace {
+using namespace ftxui;
+
+constexpr int kMaxFields = 6;
+constexpr int kSidebarWidth = 24;
+constexpr int kListWidth = 36;
+
+std::string trimText(const std::string& text) {
+    const std::size_t first = text.find_first_not_of(" \t\r\n");
+    if (first == std::string::npos) return "";
+    const std::size_t last = text.find_last_not_of(" \t\r\n");
+    return text.substr(first, last - first + 1);
+}
+
+int clampTo(int value, int low, int high) {
+    return std::max(low, std::min(high, value));
+}
+
+// Shorten a cell to fit a fixed column without breaking the table layout.
+std::string shortText(const std::string& text, std::size_t limit) {
+    if (text.size() <= limit) return text;
+    if (limit <= 3) return text.substr(0, limit);
+    return text.substr(0, limit - 3) + "...";
+}
+
+// All mutable UI state. The five references point at the App the desk was
+// started with; the components in the second half are built once by runUi().
+struct Ui {
+    Ui(State& deskState, Storage& store, Policies& policyRules, Role& currentRole,
+       bool& dateIsFixed)
+        : state(deskState),
+          storage(store),
+          rules(policyRules),
+          role(currentRole),
+          fixedDate(dateIsFixed) {}
+
+    State& state;
+    Storage& storage;
+    Policies& rules;
+    Role& role;
+    bool& fixedDate;
+    std::string database;
+
+    int section = 0;
+    std::vector<std::string> sections{"Overview", "Catalog", "Users",
+                                      "Circulation", "Reservations", "Reports"};
+
+    std::string catalogSearch;
+    std::vector<std::string> catalogLabels;
+    std::vector<std::string> catalogIds;
+    std::vector<BookRow> catalogRows;
+    int catalogSelected = 0;
+
+    std::string userSearch;
+    std::vector<std::string> userLabels;
+    std::vector<std::string> userIds;
+    std::vector<UserRow> userRows;
+    int userSelected = 0;
+
+    std::vector<std::string> loanLabels;
+    std::vector<LoanRow> loanRows;
+    int loanSelected = 0;
+
+    std::vector<std::string> holdLabels;
+    std::vector<std::string> holdIds;
+    std::vector<BookRow> holdRows;
+    int holdSelected = 0;
+
+    std::string reportPath{"report.csv"};
+    std::string reportMessage;
+    bool reportError = false;
+
+    std::string status;
+    bool statusError = false;
+
+    bool formOpen = false;
+    std::string formTitle;
+    std::array<std::string, kMaxFields> formLabels;
+    std::array<std::string, kMaxFields> formValues;
+    int formFields = 0;
+    std::string formHint;
+    std::string formError;
+    std::function<void()> formSubmit;
+
+    bool helpOpen = false;
+
+    Component bookSearchInput;
+    Component bookMenu;
+    Component userSearchInput;
+    Component userMenu;
+    Component loanMenu;
+    Component holdMenu;
+    Component reportPathInput;
+    Component sidebarMenu;
+
+    std::array<Component, kMaxFields> formInputs;
+    Component formFocus;
+    Component formView;
+    Component helpView;
+    Component sidebar;
+    Component content;
+
+    std::function<void()> quit;
+};
+
+void setStatus(Ui& ui, const std::string& text, bool error) {
+    ui.status = text;
+    ui.statusError = error;
+}
+
+void closeForm(Ui& ui) {
+    ui.formOpen = false;
+    ui.formError.clear();
+}
+
+void submitForm(Ui& ui) {
+    if (!ui.formOpen) return;
+    ui.formError.clear();
+    try {
+        if (ui.formSubmit) ui.formSubmit();
+    } catch (const std::exception& error) {
+        ui.formError = error.what();
+    } catch (...) {
+        ui.formError = "Unexpected error.";
+    }
+}
+
+// Open a modal dialog with labelled text fields. The submit callback reads
+// ui.formValues[0..formFields), performs the action and calls closeForm() when
+// it succeeds; throwing instead leaves the dialog open with a red message.
+void openForm(Ui& ui, std::string title, std::vector<std::string> labels,
+              std::vector<std::string> values, std::string hint,
+              std::function<void()> submit) {
+    ui.formTitle = std::move(title);
+    ui.formFields = std::min<int>(static_cast<int>(labels.size()), kMaxFields);
+    const int fields = static_cast<int>(labels.size());
+    for (int i = 0; i < kMaxFields; ++i) {
+        ui.formLabels[i] = i < fields ? labels[static_cast<std::size_t>(i)] : "";
+        ui.formValues[i] = i < static_cast<int>(values.size()) ? values[static_cast<std::size_t>(i)] : "";
+    }
+    ui.formHint = std::move(hint);
+    ui.formError.clear();
+    ui.formSubmit = std::move(submit);
+    ui.formOpen = true;
+    if (ui.formInputs[0]) ui.formInputs[0]->TakeFocus();
+}
+
+// --- data refresh ---------------------------------------------------------
+void refreshCatalog(Ui& ui) {
+    ui.catalogRows = listBooks(ui.state, ui.catalogSearch);
+    ui.catalogLabels.clear();
+    ui.catalogIds.clear();
+    for (const BookRow& row : ui.catalogRows) {
+        ui.catalogLabels.push_back(row.id + "  " + shortText(row.title, 22));
+        ui.catalogIds.push_back(row.id);
+    }
+    if (ui.catalogIds.empty()) {
+        ui.catalogLabels.push_back("(no matching books)");
+        ui.catalogIds.emplace_back();
+    }
+    ui.catalogSelected = clampTo(ui.catalogSelected, 0,
+                                 static_cast<int>(ui.catalogIds.size()) - 1);
+}
+
+void refreshUsers(Ui& ui) {
+    ui.userRows = listUsers(ui.state, ui.userSearch);
+    ui.userLabels.clear();
+    ui.userIds.clear();
+    for (const UserRow& row : ui.userRows) {
+        ui.userLabels.push_back(row.id + "  " + shortText(row.name, 20));
+        ui.userIds.push_back(row.id);
+    }
+    if (ui.userIds.empty()) {
+        ui.userLabels.push_back("(no matching users)");
+        ui.userIds.emplace_back();
+    }
+    ui.userSelected = clampTo(ui.userSelected, 0,
+                              static_cast<int>(ui.userIds.size()) - 1);
+}
+
+void refreshLoans(Ui& ui) {
+    ui.loanRows = allLoans(ui.state);
+    ui.loanLabels.clear();
+    for (const LoanRow& row : ui.loanRows) {
+        std::string label = row.book + "  " + row.user + "  " + row.status;
+        if (label.size() < 32) label += std::string(32 - label.size(), ' ');
+        label += row.due.str();
+        ui.loanLabels.push_back(label);
+    }
+    if (ui.loanLabels.empty()) ui.loanLabels.push_back("(no loans recorded)");
+    ui.loanSelected = clampTo(ui.loanSelected, 0,
+                              static_cast<int>(ui.loanLabels.size()) - 1);
+}
+
+void refreshHolds(Ui& ui) {
+    ui.holdRows = listBooks(ui.state, "");
+    ui.holdLabels.clear();
+    ui.holdIds.clear();
+    for (const BookRow& row : ui.holdRows) {
+        ui.holdLabels.push_back(row.id + "  " + shortText(row.title, 22));
+        ui.holdIds.push_back(row.id);
+    }
+    if (ui.holdIds.empty()) {
+        ui.holdLabels.push_back("(no books in the catalog)");
+        ui.holdIds.emplace_back();
+    }
+    ui.holdSelected = clampTo(ui.holdSelected, 0,
+                              static_cast<int>(ui.holdIds.size()) - 1);
+}
+
+void refreshAll(Ui& ui) {
+    refreshCatalog(ui);
+    refreshUsers(ui);
+    refreshLoans(ui);
+    refreshHolds(ui);
+}
+
+// --- current selections ---------------------------------------------------
+std::string catalogBookId(const Ui& ui) {
+    if (ui.catalogRows.empty()) return "";
+    const std::size_t index = static_cast<std::size_t>(
+        clampTo(ui.catalogSelected, 0, static_cast<int>(ui.catalogRows.size()) - 1));
+    return ui.catalogRows[index].id;
+}
+
+std::string holdBookId(const Ui& ui) {
+    if (ui.holdRows.empty()) return "";
+    const std::size_t index = static_cast<std::size_t>(
+        clampTo(ui.holdSelected, 0, static_cast<int>(ui.holdRows.size()) - 1));
+    return ui.holdRows[index].id;
+}
+
+std::string selectedUserId(const Ui& ui) {
+    if (ui.userRows.empty()) return "";
+    const std::size_t index = static_cast<std::size_t>(
+        clampTo(ui.userSelected, 0, static_cast<int>(ui.userRows.size()) - 1));
+    return ui.userRows[index].id;
+}
+
+const LoanRow* selectedLoan(const Ui& ui) {
+    if (ui.loanRows.empty()) return nullptr;
+    const std::size_t index = static_cast<std::size_t>(
+        clampTo(ui.loanSelected, 0, static_cast<int>(ui.loanRows.size()) - 1));
+    return &ui.loanRows[index];
+}
+
+const BookRow* selectedCatalogBook(const Ui& ui) {
+    if (ui.catalogRows.empty()) return nullptr;
+    const std::size_t index = static_cast<std::size_t>(
+        clampTo(ui.catalogSelected, 0, static_cast<int>(ui.catalogRows.size()) - 1));
+    return &ui.catalogRows[index];
+}
+
+const BookRow* selectedHoldBook(const Ui& ui) {
+    if (ui.holdRows.empty()) return nullptr;
+    const std::size_t index = static_cast<std::size_t>(
+        clampTo(ui.holdSelected, 0, static_cast<int>(ui.holdRows.size()) - 1));
+    return &ui.holdRows[index];
+}
+
+const UserRow* selectedUser(const Ui& ui) {
+    if (ui.userRows.empty()) return nullptr;
+    const std::size_t index = static_cast<std::size_t>(
+        clampTo(ui.userSelected, 0, static_cast<int>(ui.userRows.size()) - 1));
+    return &ui.userRows[index];
+}
+
+// Persist after every successful change, exactly like the line-based menu.
+void afterChange(Ui& ui, const std::string& message) {
+    ui.storage.save(ui.state);
+    setStatus(ui, message, false);
+    refreshAll(ui);
+    closeForm(ui);
+}
+
+void toggleRole(Ui& ui) {
+    ui.role = ui.role == Role::Admin ? Role::User : Role::Admin;
+    setStatus(ui, std::string("Mode: ") + roleName(ui.role), false);
+}
+
+// --- actions and modal dialogs -------------------------------------------
+void openBorrowForm(Ui& ui, const std::string& book) {
+    Ui* u = &ui;
+    openForm(ui, "Borrow a title", {"Book ID", "User ID"}, {book, ""},
+             "The due date follows the reader's tier: 14 days for students, 28 for faculty.",
+             [u] {
+                 const std::string bookId = trimText(u->formValues[0]);
+                 const std::string userId = trimText(u->formValues[1]);
+                 try {
+                     borrowBook(u->state, u->rules, bookId, userId);
+                     afterChange(*u, "Borrowed " + bookId + " to " + userId);
+                 } catch (const std::exception& error) {
+                     u->formError = error.what();
+                 }
+             });
+}
+
+void openReturnForm(Ui& ui, const std::string& book, const std::string& user) {
+    Ui* u = &ui;
+    openForm(ui, "Return a book", {"Book ID", "User ID"}, {book, user},
+             "Returning frees the copy and offers it to the first reader in the queue.",
+             [u] {
+                 const std::string bookId = trimText(u->formValues[0]);
+                 const std::string userId = trimText(u->formValues[1]);
+                 try {
+                     returnBook(u->state, bookId, userId);
+                     afterChange(*u, "Returned " + bookId);
+                 } catch (const std::exception& error) {
+                     u->formError = error.what();
+                 }
+             });
+}
+
+void openRenewForm(Ui& ui, const std::string& book, const std::string& user) {
+    Ui* u = &ui;
+    openForm(ui, "Renew a loan", {"Book ID", "User ID"}, {book, user},
+             "A renewal restarts one loan term and counts against the tier's limit.",
+             [u] {
+                 const std::string bookId = trimText(u->formValues[0]);
+                 const std::string userId = trimText(u->formValues[1]);
+                 try {
+                     renewLoan(u->state, u->rules, bookId, userId);
+                     afterChange(*u, "Renewed " + bookId);
+                 } catch (const std::exception& error) {
+                     u->formError = error.what();
+                 }
+             });
+}
+
+void openReserveForm(Ui& ui, const std::string& book) {
+    Ui* u = &ui;
+    openForm(ui, "Join the waiting queue", {"Book ID", "User ID"}, {book, ""},
+             "A reservation is only accepted while every copy of the title is on loan.",
+             [u] {
+                 const std::string bookId = trimText(u->formValues[0]);
+                 const std::string userId = trimText(u->formValues[1]);
+                 try {
+                     reserve(u->state, bookId, userId);
+                     afterChange(*u, "Reserved " + bookId + " for " + userId);
+                 } catch (const std::exception& error) {
+                     u->formError = error.what();
+                 }
+             });
+}
+
+void openCancelHoldForm(Ui& ui, const std::string& book) {
+    Ui* u = &ui;
+    openForm(ui, "Cancel a reservation", {"Book ID", "User ID"}, {book, ""},
+             "The reader leaves the queue for that title.",
+             [u] {
+                 const std::string bookId = trimText(u->formValues[0]);
+                 const std::string userId = trimText(u->formValues[1]);
+                 try {
+                     cancelHold(u->state, bookId, userId);
+                     afterChange(*u, "Cancelled the reservation for " + userId);
+                 } catch (const std::exception& error) {
+                     u->formError = error.what();
+                 }
+             });
+}
+
+void openAddBookForm(Ui& ui) {
+    Ui* u = &ui;
+    openForm(ui, "Add a book", {"Book ID", "Title", "Author", "Brief", "Copies"},
+             {"", "", "", "", "1"},
+             "The ID must be new. Copies must be between 1 and 9999.",
+             [u] {
+                 const std::string id = trimText(u->formValues[0]);
+                 try {
+                     addBook(u->state, id, trimText(u->formValues[1]),
+                             trimText(u->formValues[2]), trimText(u->formValues[3]),
+                             number(trimText(u->formValues[4]), 1, 9999));
+                     afterChange(*u, "Added " + id);
+                 } catch (const std::exception& error) {
+                     u->formError = error.what();
+                 }
+             });
+}
+
+void openEditBookForm(Ui& ui, const std::string& book) {
+    Ui* u = &ui;
+    std::string title;
+    std::string author;
+    std::string brief;
+    std::string copies = "1";
+    const auto found = ui.state.books.find(book);
+    if (found != ui.state.books.end()) {
+        title = found->second.title;
+        author = found->second.author;
+        brief = found->second.brief;
+        copies = std::to_string(found->second.copies);
+    }
+    openForm(ui, "Edit a book", {"Book ID", "Title", "Author", "Brief", "Copies"},
+             {book, title, author, brief, copies},
+             "Every field is required. Lowering the copy count below the copies on loan is refused.",
+             [u] {
+                 const std::string id = trimText(u->formValues[0]);
+                 try {
+                     editBook(u->state, id, trimText(u->formValues[1]),
+                              trimText(u->formValues[2]), trimText(u->formValues[3]),
+                              number(trimText(u->formValues[4]), 1, 9999));
+                     afterChange(*u, "Updated " + id);
+                 } catch (const std::exception& error) {
+                     u->formError = error.what();
+                 }
+             });
+}
+
+void openTopicsForm(Ui& ui, const std::string& book) {
+    Ui* u = &ui;
+    std::string topics;
+    const auto found = ui.state.books.find(book);
+    if (found != ui.state.books.end()) topics = topicList(found->second.topics);
+    openForm(ui, "Edit the topics", {"Book ID", "Topics"}, {book, topics},
+             "Comma-separated; a blank list clears the topics.",
+             [u] {
+                 const std::string id = trimText(u->formValues[0]);
+                 try {
+                     setTopics(u->state, id, u->formValues[1]);
+                     afterChange(*u, "Topics updated for " + id);
+                 } catch (const std::exception& error) {
+                     u->formError = error.what();
+                 }
+             });
+}
+
+void openAddUserForm(Ui& ui) {
+    Ui* u = &ui;
+    openForm(ui, "Register a user", {"User ID", "Name", "Contact", "Tier"},
+             {"", "", "", "STUDENT"},
+             "The tier is STUDENT or FACULTY.",
+             [u] {
+                 const std::string id = trimText(u->formValues[0]);
+                 try {
+                     addUser(u->state, id, trimText(u->formValues[1]),
+                             trimText(u->formValues[2]),
+                             parseTier(trimText(u->formValues[3])));
+                     afterChange(*u, "Registered " + id);
+                 } catch (const std::exception& error) {
+                     u->formError = error.what();
+                 }
+             });
+}
+
+void openEditUserForm(Ui& ui, const std::string& user) {
+    Ui* u = &ui;
+    std::string name;
+    std::string contact;
+    std::string tier = "STUDENT";
+    const auto found = ui.state.users.find(user);
+    if (found != ui.state.users.end()) {
+        name = found->second.name;
+        contact = found->second.contact;
+        tier = tierName(found->second.tier);
+    }
+    openForm(ui, "Edit a user", {"User ID", "Name", "Contact", "Tier"},
+             {user, name, contact, tier},
+             "The tier is STUDENT or FACULTY. Existing loans keep the tier they were made with.",
+             [u] {
+                 const std::string id = trimText(u->formValues[0]);
+                 try {
+                     editUser(u->state, id, trimText(u->formValues[1]),
+                              trimText(u->formValues[2]),
+                              parseTier(trimText(u->formValues[3])));
+                     afterChange(*u, "Updated " + id);
+                 } catch (const std::exception& error) {
+                     u->formError = error.what();
+                 }
+             });
+}
+
+void openDateForm(Ui& ui) {
+    Ui* u = &ui;
+    openForm(ui, "Set the desk date", {"New desk date (YYYY-MM-DD)"}, {ui.state.day.str()},
+             "Moving the date expires pickup offers; the date can never move backwards.",
+             [u] {
+                 try {
+                     const Date target = Date::parse(trimText(u->formValues[0]));
+                     const int expired = advanceDay(u->state, target);
+                     std::string message = "Desk date " + u->state.day.str();
+                     if (expired > 0)
+                         message += " (" + std::to_string(expired) + " pickup offer(s) expired)";
+                     afterChange(*u, message);
+                 } catch (const std::exception& error) {
+                     u->formError = error.what();
+                 }
+             });
+}
+
+void setReportStatus(Ui& ui, const std::string& text, bool error) {
+    ui.reportMessage = text;
+    ui.reportError = error;
+}
+
+void exportUserReport(Ui& ui) {
+    Ui* u = &ui;
+    openForm(ui, "Export one user's loans", {"User ID"}, {""},
+             "The file path is taken from the Reports screen.",
+             [u] {
+                 const std::string userId = trimText(u->formValues[0]);
+                 try {
+                     writeCsv(u->reportPath, userCsv(u->state, userId));
+                     setReportStatus(*u, "Wrote " + u->reportPath, false);
+                     setStatus(*u, "Wrote " + u->reportPath, false);
+                     closeForm(*u);
+                 } catch (const std::exception& error) {
+                     u->formError = error.what();
+                 }
+             });
+}
+
+void exportAllUsersReport(Ui& ui) {
+    try {
+        writeCsv(ui.reportPath, allUsersCsv(ui.state));
+        setReportStatus(ui, "Wrote " + ui.reportPath, false);
+        setStatus(ui, "Wrote " + ui.reportPath, false);
+    } catch (const std::exception& error) {
+        setReportStatus(ui, std::string("Cannot write report: ") + error.what(), true);
+        setStatus(ui, std::string("Cannot write report: ") + error.what(), true);
+    }
+}
+
+void exportInventoryReport(Ui& ui) {
+    try {
+        writeCsv(ui.reportPath, inventoryCsv(ui.state));
+        setReportStatus(ui, "Wrote " + ui.reportPath, false);
+        setStatus(ui, "Wrote " + ui.reportPath, false);
+    } catch (const std::exception& error) {
+        setReportStatus(ui, std::string("Cannot write report: ") + error.what(), true);
+        setStatus(ui, std::string("Cannot write report: ") + error.what(), true);
+    }
+}
+
+// --- drawing helpers ------------------------------------------------------
+// Menus consume Tab/Shift-Tab to move their own selection. Wrap a list or a
+// row of buttons so those keys move the focus between the section's controls
+// instead, which is what a form-style interface expects.
+Component focusSwitch(Component child, std::function<void()> on_tab,
+                      std::function<void()> on_tab_reverse) {
+    return CatchEvent(child, [on_tab, on_tab_reverse](Event event) {
+        if (event == Event::Tab) {
+            on_tab();
+            return true;
+        }
+        if (event == Event::TabReverse) {
+            on_tab_reverse();
+            return true;
+        }
+        return false;
+    });
+}
+
+Element cellText(const std::string& value, int width, bool right) {
+    Element cell = text(shortText(value, static_cast<std::size_t>(width)));
+    cell = std::move(cell) | size(WIDTH, EQUAL, width);
+    if (right) cell = std::move(cell) | align_right;
+    return cell;
+}
+
+struct Column {
+    const char* header;
+    int width;
+    bool right;
+};
+
+// Action buttons use a light one-character border with a little padding so
+// they read as buttons rather than plain text.
+ButtonOption boxButton() {
+    ButtonOption option;
+    option.transform = [](const EntryState& state) {
+        Element element = text(" " + state.label + " ") | borderLight;
+        if (state.active) element |= bold;
+        if (state.focused) element |= inverted;
+        return element;
+    };
+    return option;
+}
+
+Element tableRow(const std::vector<Column>& columns,
+                 const std::vector<std::string>& values) {
+    Elements cells;
+    for (std::size_t i = 0; i < columns.size(); ++i)
+        cells.push_back(cellText(i < values.size() ? values[i] : "",
+                                 columns[i].width, columns[i].right));
+    return hbox(std::move(cells));
+}
+
+// A compact fixed-width table with a header, a rule and an overflow note.
+Element dataTable(const std::vector<Column>& columns,
+                  const std::vector<std::vector<std::string>>& rows,
+                  std::size_t limit) {
+    std::vector<std::string> headers;
+    headers.reserve(columns.size());
+    for (const Column& column : columns) headers.push_back(column.header);
+    Elements lines;
+    lines.push_back(tableRow(columns, headers) | bold);
+    lines.push_back(separator());
+    const std::size_t shown = std::min(rows.size(), limit);
+    for (std::size_t i = 0; i < shown; ++i) lines.push_back(tableRow(columns, rows[i]));
+    if (rows.size() > shown)
+        lines.push_back(text("... " + std::to_string(rows.size() - shown) + " more") | dim);
+    return vbox(std::move(lines));
+}
+
+Element headerBar(const Ui& ui) {
+    return hbox({
+        text(" StackDesk ") | bold | color(Color::Cyan),
+        text(" "),
+        text(roleName(ui.role)) | bold |
+            color(ui.role == Role::Admin ? Color::Yellow : Color::Green),
+        text("   " + ui.state.day.str() + "   ") | dim,
+        filler(),
+        text("F1 help   F2 role   F10 quit") | dim,
+    });
+}
+
+Element footerBar(const Ui& ui) {
+    Elements line;
+    if (ui.status.empty())
+        line.push_back(text(" Ready: every change is saved to the snapshot.") | dim);
+    else
+        line.push_back(text(" " + ui.status) |
+                       color(ui.statusError ? Color::Red : Color::Green));
+    line.push_back(filler());
+    std::string right = ui.database;
+    if (ui.fixedDate) right = "fixed date  " + right;
+    line.push_back(text(right + " ") | dim);
+    return hbox(std::move(line));
+}
+
+Element queueTable(const Ui& ui, const std::string& bookId) {
+    const std::vector<HoldRow> queue = queueOf(ui.state, bookId);
+    if (queue.empty()) return text("Nobody is waiting for this title.") | dim;
+    std::vector<std::vector<std::string>> rows;
+    for (const HoldRow& hold : queue) {
+        rows.push_back({std::to_string(hold.position), hold.user,
+                        hold.ready ? "ready until " + hold.offered.plus(2).str()
+                                   : std::string("waiting")});
+    }
+    return dataTable({{"#", 3, true}, {"User", 10, false}, {"Status", 24, false}},
+                     rows, 6);
+}
+
+Element catalogDetail(const Ui& ui, const BookRow* book) {
+    if (!book) return text("No book matches the search.") | dim;
+    Elements body;
+    body.push_back(text(book->title) | bold | color(Color::Cyan));
+    body.push_back(separator());
+    body.push_back(text("ID        " + book->id));
+    body.push_back(text("Author    " + book->author));
+    body.push_back(text("Copies    " + std::to_string(book->copies) + " total, " +
+                        std::to_string(book->available) + " available"));
+    body.push_back(text("On loan   " + std::to_string(book->onLoan)));
+    body.push_back(text("Waiting   " + std::to_string(book->waiting)));
+    body.push_back(text("Topics    " +
+                        (book->topics.empty() ? std::string("(none)") : topicList(book->topics))));
+    body.push_back(separator());
+    body.push_back(text("Brief") | bold);
+    body.push_back(paragraph(book->brief.empty() ? std::string("(no brief)") : book->brief) | dim);
+    body.push_back(separator());
+    body.push_back(text("Reservation queue") | bold);
+    body.push_back(queueTable(ui, book->id));
+    return vbox(std::move(body));
+}
+
+Element userDetail(const Ui& ui, const UserRow* user) {
+    if (!user) return text("No user matches the search.") | dim;
+    Elements body;
+    body.push_back(text(user->name) | bold | color(Color::Cyan));
+    body.push_back(separator());
+    body.push_back(text("ID        " + user->id));
+    body.push_back(text("Tier      " + tierName(user->tier)));
+    body.push_back(text("Contact   " + user->contact));
+    body.push_back(text("Open      " + std::to_string(user->openLoans) +
+                        " loan(s), " + std::to_string(user->overdue) + " overdue"));
+    body.push_back(separator());
+    body.push_back(text("Loan history") | bold);
+    const std::vector<LoanRow> history = userHistory(ui.state, user->id);
+    if (history.empty()) {
+        body.push_back(text("No recorded loans.") | dim);
+    } else {
+        std::vector<std::vector<std::string>> rows;
+        for (const LoanRow& loan : history) {
+            rows.push_back({loan.book, loan.issued.str(), loan.due.str(),
+                            std::to_string(loan.renewals), loan.status});
+        }
+        body.push_back(dataTable({{"Book", 8, false}, {"Borrowed", 11, false},
+                                  {"Due", 11, false}, {"Rnw", 4, true},
+                                  {"Status", 8, false}}, rows, 8));
+    }
+    return vbox(std::move(body));
+}
+
+Element loanDetail(const LoanRow* loan) {
+    if (!loan) return text("No loan selected.") | dim;
+    const Color statusColor = loan->daysLate > 0 ? Color::Red
+                              : (loan->closed ? Color::GrayDark : Color::Green);
+    Elements body;
+    body.push_back(text("Loan") | bold | color(Color::Cyan));
+    body.push_back(separator());
+    body.push_back(text("Book      " + loan->book));
+    body.push_back(text("User      " + loan->user + "  (" + tierName(loan->tier) + ")"));
+    body.push_back(text("Borrowed  " + loan->issued.str()));
+    body.push_back(text("Due       " + loan->due.str()));
+    body.push_back(text("Renewals  " + std::to_string(loan->renewals)));
+    body.push_back(text("Status    " + loan->status) | color(statusColor));
+    if (loan->closed) body.push_back(text("Returned  " + loan->returned.str()));
+    if (loan->daysLate > 0)
+        body.push_back(text(std::to_string(loan->daysLate) + " day(s) overdue") |
+                       color(Color::Red));
+    return vbox(std::move(body));
+}
+
+Element holdDetail(const Ui& ui, const BookRow* book) {
+    if (!book) return text("No book in the catalog.") | dim;
+    Elements body;
+    body.push_back(text(book->title) | bold | color(Color::Cyan));
+    body.push_back(text("ID: " + book->id) | dim);
+    body.push_back(separator());
+    body.push_back(text("Available " + std::to_string(book->available) +
+                        "   On loan " + std::to_string(book->onLoan) +
+                        "   Waiting " + std::to_string(book->waiting)));
+    body.push_back(separator());
+    body.push_back(text("Queue") | bold);
+    body.push_back(queueTable(ui, book->id));
+    return vbox(std::move(body));
+}
+
+// --- section screens ------------------------------------------------------
+Element overviewBody(const Ui& ui, const Component& actions) {
+    long long titles = 0;
+    long long copies = 0;
+    long long onLoan = 0;
+    long long waiting = 0;
+    long long overdue = 0;
+    for (const auto& item : ui.state.books) {
+        const BookRow row = bookRow(ui.state, item.second);
+        ++titles;
+        copies += row.copies;
+        onLoan += row.onLoan;
+        waiting += row.waiting;
+    }
+    for (const Loan& loan : ui.state.loans)
+        if (!loan.closed && loan.due < ui.state.day) ++overdue;
+
+    const auto stat = [](const std::string& label, long long value) {
+        return hbox({text(label) | size(WIDTH, EQUAL, 22),
+                     text(std::to_string(value)) | bold});
+    };
+    Elements body;
+    body.push_back(text("Library totals") | bold);
+    body.push_back(separator());
+    body.push_back(stat("Catalog titles", titles));
+    body.push_back(stat("Users registered", static_cast<long long>(ui.state.users.size())));
+    body.push_back(stat("Copies total", copies));
+    body.push_back(stat("Copies on loan", onLoan));
+    body.push_back(stat("Overdue loans", overdue));
+    body.push_back(stat("Readers waiting", waiting));
+    body.push_back(separator());
+    body.push_back(text("Quick actions") | bold);
+    body.push_back(actions->Render());
+    body.push_back(separator());
+    body.push_back(text("Up/Down selects a section; Enter opens its panel.") | dim);
+    body.push_back(text("F2 switches between User and Admin mode.") | dim);
+    return vbox(std::move(body)) | flex;
+}
+
+Component buildOverview(Ui& ui) {
+    Ui* u = &ui;
+    const auto admin = [u] { return u->role == Role::Admin; };
+    auto addBook = Maybe(Button("Add book", [u] { openAddBookForm(*u); },
+                                boxButton()), admin);
+    auto addUser = Maybe(Button("Add user", [u] { openAddUserForm(*u); },
+                                boxButton()), admin);
+    auto openCatalog = Button("Open catalog", [u] { u->section = 1; },
+                              boxButton());
+    auto actions = Container::Horizontal({addBook, addUser, openCatalog});
+    return Renderer(actions, [u, actions] { return overviewBody(*u, actions); });
+}
+
+Component buildCatalog(Ui& ui) {
+    Ui* u = &ui;
+    const auto admin = [u] { return u->role == Role::Admin; };
+    InputOption searchOption = InputOption::Default();
+    searchOption.multiline = false;
+    searchOption.on_change = [u] { u->catalogSelected = 0; };
+    ui.bookSearchInput = Input(&ui.catalogSearch,
+                               "search title, author, id or topic", searchOption);
+    auto clear = Button("Clear search", [u] {
+        u->catalogSearch.clear();
+        u->catalogSelected = 0;
+    }, boxButton());
+    auto borrow = Button("Borrow", [u] {
+        refreshCatalog(*u);
+        openBorrowForm(*u, catalogBookId(*u));
+    }, boxButton());
+    auto reserve = Button("Reserve", [u] {
+        refreshCatalog(*u);
+        openReserveForm(*u, catalogBookId(*u));
+    }, boxButton());
+    auto editBook = Maybe(Button("Edit book", [u] {
+        refreshCatalog(*u);
+        openEditBookForm(*u, catalogBookId(*u));
+    }, boxButton()), admin);
+    auto editTopics = Maybe(Button("Edit topics", [u] {
+        refreshCatalog(*u);
+        openTopicsForm(*u, catalogBookId(*u));
+    }, boxButton()), admin);
+    auto actions = Container::Horizontal({borrow, reserve, editBook, editTopics, clear});
+    Component list = focusSwitch(Menu(&ui.catalogLabels, &ui.catalogSelected),
+                                 [actions] { actions->TakeFocus(); },
+                                 [u] { u->bookSearchInput->TakeFocus(); });
+    Component bar = focusSwitch(actions, [u] { u->bookSearchInput->TakeFocus(); },
+                                [list] { list->TakeFocus(); });
+    ui.bookMenu = list;
+    auto focus = Container::Vertical({ui.bookSearchInput, list, bar});
+    return Renderer(focus, [u, actions] {
+        refreshCatalog(*u);
+        const BookRow* book = selectedCatalogBook(*u);
+        return vbox({
+                   hbox({text("Search  "), u->bookSearchInput->Render() | flex}),
+                   separator(),
+                   hbox({u->bookMenu->Render() | border | size(WIDTH, EQUAL, kListWidth),
+                         catalogDetail(*u, book) | border | flex}) | flex,
+                   separator(),
+                   actions->Render(),
+               }) | flex;
+    });
+}
+
+Component buildUsers(Ui& ui) {
+    Ui* u = &ui;
+    const auto admin = [u] { return u->role == Role::Admin; };
+    InputOption searchOption = InputOption::Default();
+    searchOption.multiline = false;
+    searchOption.on_change = [u] { u->userSelected = 0; };
+    ui.userSearchInput = Input(&ui.userSearch,
+                               "search id, name, tier or contact", searchOption);
+    auto add = Maybe(Button("Add user", [u] { openAddUserForm(*u); },
+                            boxButton()), admin);
+    auto giveBack = Button("Return book", [u] {
+        refreshUsers(*u);
+        openReturnForm(*u, "", selectedUserId(*u));
+    }, boxButton());
+    auto renew = Button("Renew book", [u] {
+        refreshUsers(*u);
+        openRenewForm(*u, "", selectedUserId(*u));
+    }, boxButton());
+    auto edit = Maybe(Button("Edit user", [u] {
+        refreshUsers(*u);
+        openEditUserForm(*u, selectedUserId(*u));
+    }, boxButton()), admin);
+    auto actions = Container::Horizontal({giveBack, renew, edit, add});
+    Component list = focusSwitch(Menu(&ui.userLabels, &ui.userSelected),
+                                 [actions] { actions->TakeFocus(); },
+                                 [u] { u->userSearchInput->TakeFocus(); });
+    Component bar = focusSwitch(actions, [u] { u->userSearchInput->TakeFocus(); },
+                                [list] { list->TakeFocus(); });
+    ui.userMenu = list;
+    auto focus = Container::Vertical({ui.userSearchInput, list, bar});
+    return Renderer(focus, [u, actions] {
+        refreshUsers(*u);
+        const UserRow* user = selectedUser(*u);
+        return vbox({
+                   hbox({text("Search  "), u->userSearchInput->Render() | flex}),
+                   separator(),
+                   hbox({u->userMenu->Render() | border | size(WIDTH, EQUAL, kListWidth),
+                         userDetail(*u, user) | border | flex}) | flex,
+                   separator(),
+                   actions->Render(),
+               }) | flex;
+    });
+}
+
+Component buildCirculation(Ui& ui) {
+    Ui* u = &ui;
+    const auto admin = [u] { return u->role == Role::Admin; };
+    auto borrow = Button("Borrow", [u] { openBorrowForm(*u, ""); },
+                         boxButton());
+    auto giveBack = Button("Return", [u] {
+        refreshLoans(*u);
+        const LoanRow* loan = selectedLoan(*u);
+        openReturnForm(*u, loan ? loan->book : "", loan ? loan->user : "");
+    }, boxButton());
+    auto renew = Button("Renew", [u] {
+        refreshLoans(*u);
+        const LoanRow* loan = selectedLoan(*u);
+        openRenewForm(*u, loan ? loan->book : "", loan ? loan->user : "");
+    }, boxButton());
+    auto setDate = Maybe(Button("Set desk date", [u] { openDateForm(*u); },
+                                boxButton()), admin);
+    auto actions = Container::Horizontal({borrow, giveBack, renew, setDate});
+    Component list = focusSwitch(Menu(&ui.loanLabels, &ui.loanSelected),
+                                 [actions] { actions->TakeFocus(); },
+                                 [actions] { actions->TakeFocus(); });
+    Component bar = focusSwitch(actions, [list] { list->TakeFocus(); },
+                                [list] { list->TakeFocus(); });
+    ui.loanMenu = list;
+    auto focus = Container::Vertical({list, bar});
+    return Renderer(focus, [u, actions] {
+        refreshLoans(*u);
+        int active = 0;
+        int overdue = 0;
+        int returned = 0;
+        for (const LoanRow& loan : u->loanRows) {
+            if (loan.closed) ++returned;
+            else if (loan.daysLate > 0) ++overdue;
+            else ++active;
+        }
+        const LoanRow* loan = selectedLoan(*u);
+        Elements body;
+        body.push_back(hbox({text("Active " + std::to_string(active)) | bold,
+                             text("   Overdue " + std::to_string(overdue)) |
+                                 color(overdue > 0 ? Color::Red : Color::Green),
+                             text("   Returned " + std::to_string(returned)) | dim}));
+        body.push_back(separator());
+        body.push_back(hbox({u->loanMenu->Render() | border |
+                                 size(WIDTH, EQUAL, kListWidth + 10),
+                             loanDetail(loan) | border | flex}) | flex);
+        body.push_back(separator());
+        body.push_back(actions->Render());
+        return vbox(std::move(body)) | flex;
+    });
+}
+
+Component buildReservations(Ui& ui) {
+    Ui* u = &ui;
+    auto join = Button("Join the queue", [u] {
+        refreshHolds(*u);
+        openReserveForm(*u, holdBookId(*u));
+    }, boxButton());
+    auto cancel = Button("Cancel a reservation", [u] {
+        refreshHolds(*u);
+        openCancelHoldForm(*u, holdBookId(*u));
+    }, boxButton());
+    auto actions = Container::Horizontal({join, cancel});
+    Component list = focusSwitch(Menu(&ui.holdLabels, &ui.holdSelected),
+                                 [actions] { actions->TakeFocus(); },
+                                 [actions] { actions->TakeFocus(); });
+    Component bar = focusSwitch(actions, [list] { list->TakeFocus(); },
+                                [list] { list->TakeFocus(); });
+    ui.holdMenu = list;
+    auto focus = Container::Vertical({list, bar});
+    return Renderer(focus, [u, actions] {
+        refreshHolds(*u);
+        const BookRow* book = selectedHoldBook(*u);
+        Elements body;
+        body.push_back(text("Pick a title to see its FIFO reservation queue.") | dim);
+        body.push_back(separator());
+        body.push_back(hbox({u->holdMenu->Render() | border |
+                                 size(WIDTH, EQUAL, kListWidth),
+                             holdDetail(*u, book) | border | flex}) | flex);
+        body.push_back(separator());
+        body.push_back(actions->Render());
+        return vbox(std::move(body)) | flex;
+    });
+}
+
+Component buildReports(Ui& ui) {
+    Ui* u = &ui;
+    ui.reportPathInput = Input(&ui.reportPath, "output file path ending in .csv");
+    auto oneUser = Button("Single user CSV", [u] { exportUserReport(*u); },
+                          boxButton());
+    auto allUsers = Button("All users CSV", [u] { exportAllUsersReport(*u); },
+                           boxButton());
+    auto inventory = Button("Inventory CSV", [u] { exportInventoryReport(*u); },
+                            boxButton());
+    auto actions = Container::Horizontal({oneUser, allUsers, inventory});
+    Component bar = focusSwitch(actions,
+                                [u] { u->reportPathInput->TakeFocus(); },
+                                [u] { u->reportPathInput->TakeFocus(); });
+    auto focus = Container::Vertical({ui.reportPathInput, bar});
+    return Renderer(focus, [u, actions] {
+        Elements body;
+        body.push_back(text("Export a CSV report") | bold);
+        body.push_back(text("The path must be a new file ending in .csv; an existing file is refused.") | dim);
+        body.push_back(separator());
+        body.push_back(hbox({text("File path  "), u->reportPathInput->Render() | flex}));
+        body.push_back(separator());
+        body.push_back(actions->Render());
+        body.push_back(separator());
+        if (u->reportMessage.empty())
+            body.push_back(text("No report exported yet.") | dim);
+        else
+            body.push_back(text(u->reportMessage) |
+                           color(u->reportError ? Color::Red : Color::Green));
+        body.push_back(text("") | dim);
+        return vbox(std::move(body)) | flex;
+    });
+}
+
+// --- dialogs, sidebar and root -------------------------------------------
+Component buildForm(Ui& ui) {
+    Ui* u = &ui;
+    for (int i = 0; i < kMaxFields; ++i) {
+        InputOption option = InputOption::Spacious();
+        option.multiline = false;
+        option.on_enter = [u, i] {
+            if (i + 1 < u->formFields)
+                u->formInputs[static_cast<std::size_t>(i) + 1]->TakeFocus();
+            else
+                submitForm(*u);
+        };
+        ui.formInputs[static_cast<std::size_t>(i)] =
+            Input(&ui.formValues[static_cast<std::size_t>(i)], "", option);
+    }
+    auto submit = Button("Submit", [u] { submitForm(*u); }, boxButton());
+    auto cancel = Button("Cancel", [u] { closeForm(*u); }, boxButton());
+    Components fields;
+    for (int i = 0; i < kMaxFields; ++i) {
+        fields.push_back(Maybe(ui.formInputs[static_cast<std::size_t>(i)],
+                               [u, i] { return u->formOpen && i < u->formFields; }));
+    }
+    fields.push_back(submit);
+    fields.push_back(cancel);
+    ui.formFocus = Container::Vertical(std::move(fields));
+    auto view = Renderer(ui.formFocus, [u, submit, cancel] {
+        Elements rows;
+        for (int i = 0; i < u->formFields; ++i)
+            rows.push_back(hbox({
+                text(u->formLabels[static_cast<std::size_t>(i)]) |
+                    size(WIDTH, EQUAL, 20),
+                u->formInputs[static_cast<std::size_t>(i)]->Render() | flex,
+            }));
+        Elements body;
+        body.push_back(text(" " + u->formTitle) | bold | color(Color::Cyan));
+        body.push_back(separator());
+        body.push_back(vbox(std::move(rows)));
+        if (!u->formHint.empty()) {
+            body.push_back(separator());
+            body.push_back(paragraph(u->formHint) | dim);
+        }
+        if (!u->formError.empty()) {
+            body.push_back(separator());
+            body.push_back(text("Cannot complete: ") | bold | color(Color::Red));
+            body.push_back(paragraph(u->formError) | color(Color::Red));
+        }
+        body.push_back(separator());
+        body.push_back(hbox({submit->Render(), text("   "), cancel->Render()}));
+        return vbox(std::move(body)) | border |
+               size(WIDTH, GREATER_THAN, 48) | size(WIDTH, LESS_THAN, 88);
+    });
+    view |= CatchEvent([u](Event event) {
+        if (event == Event::Escape) {
+            closeForm(*u);
+            return true;
+        }
+        return false;
+    });
+    return view;
+}
+
+Component buildHelp(Ui& ui) {
+    Ui* u = &ui;
+    auto view = Renderer([u] {
+        Elements body;
+        body.push_back(text(" StackDesk keyboard guide ") | bold | color(Color::Cyan));
+        body.push_back(separator());
+        body.push_back(text("Up / Down        move in the current list or menu"));
+        body.push_back(text("Tab / Shift-Tab  move between controls in the current panel"));
+        body.push_back(text("Left / Right     move between the section menu and the panel"));
+        body.push_back(text("Enter            open the highlighted section or press a button"));
+        body.push_back(text("Esc              return to the section menu / close a dialog"));
+        body.push_back(text("F1               show this help (F1, Esc or Enter closes it)"));
+        body.push_back(text("F2               switch between User and Admin mode"));
+        body.push_back(text("F10              quit (every change is already saved)"));
+        body.push_back(separator());
+        body.push_back(text("Admin mode adds book and user editing, topic editing and the desk date.") | dim);
+        body.push_back(text("The line-based menu is still available with --cli.") | dim);
+        return vbox(std::move(body)) | border | size(WIDTH, LESS_THAN, 84);
+    });
+    view |= CatchEvent([u](Event event) {
+        if (event == Event::Escape || event == Event::Return ||
+            event == Event::F1) {
+            u->helpOpen = false;
+            return true;
+        }
+        return false;
+    });
+    return view;
+}
+
+Component buildSidebar(Ui& ui) {
+    Ui* u = &ui;
+    MenuOption option = MenuOption::Vertical();
+    option.on_enter = [u] {
+        if (u->content) u->content->TakeFocus();
+    };
+    auto roleButton = Button("Switch role (F2)", [u] { toggleRole(*u); },
+                             ButtonOption::Ascii());
+    auto helpButton = Button("Help (F1)", [u] { u->helpOpen = true; },
+                             ButtonOption::Ascii());
+    auto quitButton = Button("Quit (F10)", [u] { u->quit(); },
+                             ButtonOption::Ascii());
+    ui.sidebarMenu = focusSwitch(Menu(&ui.sections, &ui.section, option),
+                                 [roleButton] { roleButton->TakeFocus(); },
+                                 [quitButton] { quitButton->TakeFocus(); });
+    ui.sidebar = Container::Vertical({
+        ui.sidebarMenu,
+        roleButton,
+        helpButton,
+        quitButton,
+    });
+    return ui.sidebar;
+}
+
+Component buildContent(Ui& ui) {
+    ui.content = Container::Tab({
+        buildOverview(ui),
+        buildCatalog(ui),
+        buildUsers(ui),
+        buildCirculation(ui),
+        buildReservations(ui),
+        buildReports(ui),
+    }, &ui.section);
+    return ui.content;
+}
+
+Component buildRoot(Ui& ui) {
+    Ui* u = &ui;
+    auto body = Container::Horizontal({ui.sidebar, ui.content});
+    auto bodyView = Renderer(body, [u] {
+        return hbox({
+                   u->sidebar->Render() | border |
+                       size(WIDTH, EQUAL, kSidebarWidth),
+                   u->content->Render() | border | flex,
+               }) | flex;
+    });
+    auto frame = Renderer(bodyView, [u, bodyView] {
+        return vbox({
+                   headerBar(*u),
+                   separator(),
+                   bodyView->Render() | flex,
+                   separator(),
+                   footerBar(*u),
+               }) | flex;
+    });
+    auto main = CatchEvent(frame, [u](Event event) {
+        if (event == Event::F10) {
+            u->quit();
+            return true;
+        }
+        if (event == Event::F1) {
+            if (!u->formOpen) u->helpOpen = !u->helpOpen;
+            return true;
+        }
+        if (event == Event::F2) {
+            if (!u->formOpen && !u->helpOpen) toggleRole(*u);
+            return true;
+        }
+        if (event == Event::Escape) {
+            if (u->formOpen || u->helpOpen) return false;  // dialogs close themselves
+            if (u->content && u->content->Focused()) {
+                u->sidebar->TakeFocus();
+                return true;
+            }
+            return true;
+        }
+        return false;
+    });
+    auto withForm = Modal(main, u->formView, &u->formOpen);
+    auto withHelp = Modal(withForm, u->helpView, &u->helpOpen);
+    // F10 stays available even while a dialog owns the keyboard.
+    return CatchEvent(withHelp, [u](Event event) {
+        if (event == Event::F10) {
+            u->quit();
+            return true;
+        }
+        return false;
+    });
+}
+
+void prepareComponents(Ui& ui) {
+    ui.formView = buildForm(ui);
+    ui.helpView = buildHelp(ui);
+    ui.sidebar = buildSidebar(ui);
+    ui.content = buildContent(ui);
+    refreshAll(ui);
+}
+
+int runUi(Ui& ui) {
+    prepareComponents(ui);
+    Component root = buildRoot(ui);
+    ui.quit = [] {};
+    auto screen = ftxui::App::Fullscreen();
+    ui.quit = screen.ExitLoopClosure();
+    screen.Loop(root);
+    std::cout << "Desk closed.\n";
+    return 0;
+}
+
+// Render one frame without a terminal so tests can assert on the UI.
+std::string renderFrame(Ui& ui, int width, int height) {
+    prepareComponents(ui);
+    Component root = buildRoot(ui);
+    ui.quit = [] {};
+    Screen screen(width, height);
+    Render(screen, root->Render());
+    return screen.ToString();
+}
+
+}
+
+int App::runTui() {
+    Ui ui{state_, storage_, policies_, role_, fixedDate_};
+    ui.database = database_;
+    return runUi(ui);
+}
+
+std::string App::renderTuiFrame(int width, int height, int section) {
+    Ui ui{state_, storage_, policies_, role_, fixedDate_};
+    ui.database = database_;
+    // The preview is rendered in Admin mode so every action is visible.
+    ui.role = Role::Admin;
+    ui.section = clampTo(section, 0, 5);
+    return renderFrame(ui, width, height);
+}
+}

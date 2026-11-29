@@ -18,7 +18,7 @@ std::string trim(const std::string& s) {
 App::App(const Options& options)
     : storage_(options.database),
       state_(storage_.load(options.hasDate ? options.day : Date::today())),
-      role_(Role::User), fixedDate_(options.hasDate) {
+      role_(Role::User), fixedDate_(options.hasDate), database_(options.database) {
     if (fixedDate_) require(!(options.day < state_.day), "--date is earlier than the saved desk date");
     if (options.seed && state_.books.empty() && state_.users.empty()) seedDemo();
 }

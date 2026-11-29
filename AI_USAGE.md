@@ -12,6 +12,9 @@ Tools used:
   architecture discussion, C++ snippets, terminal rendering, and tests.
 - The same assistant for reviewing the earlier browser version of this project and
   proposing how to rebuild it as a pure C++ terminal program.
+- The same assistant for the full-screen TUI extension described in this log, including
+  the vendoring of FTXUI's amalgamated single-header distribution and the headless frame
+  checks.
 
 ## What the AI helped with
 
@@ -27,6 +30,16 @@ Tools used:
    `tui.cpp` and `app.cpp`.
 5. **Tests.** Drafting the assertions in `tests/run_tests.cpp`, including boundary
    cases such as the three-day pickup window and the per-user overdue rule.
+6. **Full-screen TUI.** The FTXUI presentation layer in `tui_app.cpp`: the header,
+   sidebar and panel layout, the key map, the modal forms and the status footer, all
+   driving the same `desk.h` functions as the line-based menu.
+7. **Vendoring and build integration.** Committing the amalgamated FTXUI 7.0.3 header
+   with its MIT licence and provenance, the `#define FTXUI_IMPLEMENTATION`
+   single-translation-unit rule, and the `-Ithird_party/ftxui`/`-pthread` Makefile
+   changes.
+8. **Headless rendering and frame checks.** Rendering the element tree to a string
+   without a terminal, exposed as `--frame`/`--frame-section` and re-used by the test
+   suite so screen layout can be asserted deterministically.
 
 ## Critical reflection on verification
 
@@ -45,10 +58,43 @@ found only by compiling and running:
 - **A test that referenced a missing user.** The reservation test queued `S2` before
   creating it; the test now creates the user first and asserts the offer expires and
   moves to the next waiter.
+- **An installed library was not allowed.** The obvious way to get a full-screen UI is
+  to install FTXUI through a package manager; the project rule is that any external
+  header-only library must be self-contained in the repository and build without root
+  installation. The fix was to vendor the amalgamated single header under
+  `third_party/ftxui/` with its licence and a provenance README, so `make` alone builds
+  everything.
+- **Third-party code versus the project's warning flags.** On Windows/MinGW the
+  amalgamated header redefines `NOMINMAX`, which MinGW's libstdc++ predefines, and
+  `-pedantic-errors` rejected the header. This could not be fixed by editing vendored
+  code, so the Makefile relaxes `-pedantic-errors` for the single third-party
+  translation unit on Windows only; the Linux build used for grading stays fully
+  strict. The problem was only visible by compiling on both systems.
+- **A full-screen program breaks piped tests.** The end-to-end checks feed keystrokes
+  through a pipe, where a full-screen application waits for a terminal that is not
+  there. Startup therefore detects whether both standard input and standard output are
+  terminals and falls back to the line-based menu otherwise; `--cli` forces the menu
+  and `--frame` exits after printing one frame. The existing checks kept passing
+  without changes because the domain modules were not modified.
+- **Screens are hard to assert.** Comparing captured terminal bytes is brittle. The
+  frame path renders the same element tree into a plain string at a fixed size, so the
+  tests can search for section titles, role text and totals and the output is also
+  usable as a screenshot aid.
+- **Focus did not match the key guide.** A `Menu` consumes `Tab` to move its own
+  selection, so `Tab` stopped inside a list instead of moving to the action bar. The
+  screens now wrap lists and button bars in a small `focusSwitch` helper
+  (`CatchEvent` + `TakeFocus`) that links the controls of a section (search field, list,
+  action bar) in an explicit cycle, and form inputs advance on Enter. This was found only
+  by driving the real TUI through a pseudo-terminal; the headless frame checks cannot see
+  keyboard routing.
+- **What a frame cannot show.** A pty-driven smoke script (`tests/tui_smoke.sh`) was
+  added for the paths that need the actual event loop: startup and F10 quit, the help
+  overlay, the F2 role switch, a borrow typed entirely through the modal form and saved
+  to the snapshot, and the piped fallback to the line-based menu.
 
 The `make test` target is the acceptance gate: a change is kept only when all checks
 pass and the build stays warning-free under `-Wall -Wextra -Wpedantic` with
-`-pedantic-errors`.
+`-pedantic-errors` (the vendored header excepted on Windows, as described above).
 
 ## Prompt history (summary)
 
@@ -59,3 +105,10 @@ pass and the build stays warning-free under `-Wall -Wextra -Wpedantic` with
 - "Design the terminal UI as a TUI with boxes and tables, using only the standard
   library."
 - "Write the tests as C++ so nothing but C++ and make are needed."
+- "Branch from `master`, keep the domain code and the line-based CLI, and turn the
+  interface into a real full-screen TUI. The specification allows a header-only library
+  such as FTXUI, provided it is self-contained in the repository with no root
+  installation, no package manager and no network access at build time."
+- "Add a way to render a single TUI frame to standard output without a terminal, so the
+  layout can be checked and captured deterministically, and keep `make test` working
+  with C++ and make only."

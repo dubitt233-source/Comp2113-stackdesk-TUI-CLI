@@ -1,5 +1,6 @@
 // Pure C++ test driver. It links the desk library objects and checks the domain
 // rules and the snapshot round-trip without needing any external runtime.
+#include "app.h"
 #include "desk.h"
 #include "storage.h"
 #include <filesystem>
@@ -173,6 +174,23 @@ void testCsvEscaping() {
     const std::string out = inventoryCsv(sample());
     check(out.find("\"Title One\"") != std::string::npos, "csv quotes text fields");
 }
+
+// The full-screen interface is rendered headlessly: no terminal, no keyboard,
+// just the same component tree the interactive loop draws. These checks catch a
+// broken layout, a missing section or a crash in the presentation layer.
+void testTuiFrame(const fs::path& folder) {
+    App::Options options;
+    options.database = (folder / "tui.db").string();
+    options.seed = true;
+    App app(options);
+    const std::string overview = app.renderTuiFrame(110, 34, 0);
+    check(overview.find("StackDesk") != std::string::npos, "TUI overview frame has the header");
+    check(overview.find("Library totals") != std::string::npos, "TUI overview frame has the totals panel");
+    check(overview.size() > 1500, "TUI frame is a full screen");
+    const std::string catalog = app.renderTuiFrame(110, 34, 1);
+    check(catalog.find("Search") != std::string::npos, "TUI catalog frame has the search box");
+    check(catalog.find("Reservations") != std::string::npos, "TUI frame has the section menu");
+}
 }
 
 int main() {
@@ -194,6 +212,7 @@ int main() {
     testStorage(folder);
     testReports();
     testCsvEscaping();
+    testTuiFrame(folder);
 
     fs::remove_all(folder, ignored);
     std::cout << "--------------------\n" << passed << " passed, " << failed << " failed\n";
