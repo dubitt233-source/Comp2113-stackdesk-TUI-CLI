@@ -74,6 +74,26 @@ Object files are platform-specific. Only when moving the same working copy betwe
 Windows and a Linux build (for example from MinGW to WSL), run `make clean` first; a
 fresh clone on the CS Academy server never needs this.
 
+## CS Academy server compatibility
+
+The committed tree was checked from a fresh clone on Ubuntu 24.04 (the CS Academy
+platform family) with g++ 13.3.0:
+
+- `make` compiles every file with `-std=c++17 -pedantic-errors -Wall -Wextra -Wpedantic`
+  and reports no warnings or errors.
+- The specification's plain command `g++ -pedantic-errors -std=c++17 *.cpp -o main`
+  also works from the repository root, because the vendored header is included by its
+  repository-relative path. No `-I` flag is needed.
+- The binary links only the C++ standard library, `libm` and `libc`; `ldd ./stackdesk`
+  shows no third-party library. Nothing is installed, downloaded or configured, so a
+  grading account needs no root access and no network.
+- The only compiler requirement is C++17 (g++ 9 or newer, which `std::filesystem` in
+  `storage.cpp` needs; FTXUI itself needs GCC 7 or newer). The specification explicitly
+  allows `-std=c++17` for projects using modern C++ or header-only libraries.
+- `make test`, `make frame`, `--frame` and `--cli` need no terminal, so they also work
+  over a non-interactive SSH session. The interactive TUI itself uses only standard
+  ANSI escapes plus POSIX terminal calls and needs no terminfo database.
+
 ## Third-party library
 
 The TUI is built on FTXUI, vendored inside the repository as one self-contained header:
