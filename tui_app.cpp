@@ -1351,11 +1351,14 @@ Element queueTable(const Ui& ui, const std::string& bookId) {
     if (queue.empty()) return text("Nobody is waiting for this title.") | dim;
     std::vector<std::vector<std::string>> rows;
     for (const HoldRow& hold : queue) {
-        rows.push_back({std::to_string(hold.position), hold.user,
+        rows.push_back({std::to_string(hold.position),
+                        readerNameOf(ui, hold.user) + " (" + hold.user + ")",
                         hold.ready ? "ready until " + hold.offered.plus(2).str()
                                    : std::string("waiting")});
     }
-    return dataTable({{"#", 3, true}, {"User", 10, false}, {"Status", 24, false}},
+    // The User column is wide enough for "Full Name (ID)", which keeps the
+    // Status column clear of the longer names.
+    return dataTable({{"#", 3, true}, {"User", 22, false}, {"Status", 24, false}},
                      rows, 6);
 }
 

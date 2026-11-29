@@ -199,8 +199,9 @@ loan-action popup opened by `Enter` on an Active/Recent row; the Circulation arr
 navigation (a linear `Active`→`Recent`→`Returned`→`Borrow`→`Return`→`Renew` walk, with
 `Left` reversing out to the section menu and `Up`/`Down` stepping into the records); the
 record search box filtering the current tab by book title, book id and reader name; the
-reservations search box filtering the title list by title, author, id and topic and the
-queue hint remaining below the buttons; the
+reservations search box filtering the title list by title, author, id and topic, the
+queue hint remaining below the buttons, and the queue table showing `Full Name (ID)` with
+the status column clear to its right; the
 final-check box for borrow, return, renew, join-the-queue and cancel-reservation (with
 Confirm applying the action and Cancel returning to the form); the record-action popup
 opened by `Enter` on Catalog, Users, Reservations and Circulation rows, including the

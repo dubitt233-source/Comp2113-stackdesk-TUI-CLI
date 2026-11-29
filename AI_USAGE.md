@@ -190,3 +190,5 @@ pass and the build stays warning-free under `-Wall -Wextra -Wpedantic` with
 - "Add the Catalog-style search box to the top of the Reservations page, replacing the
   hint line (which can go below the two buttons) and filtering by title, author, id or
   topic."
+- "In the Reservations queue table show the full reader name with the id in parentheses,
+  e.g. Alex Chan (S01), and move the Status column right so it cannot crowd the name."
