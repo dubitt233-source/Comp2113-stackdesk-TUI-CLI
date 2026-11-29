@@ -411,6 +411,15 @@ supplies only its own labels (`openBookActions`, `openUserActions`, `openHoldAct
 `openLoanAction`) and the callbacks open exactly the same dialogs as the bottom buttons, so
 no action logic is duplicated between the two entry points.
 
+The same `InputOption::cursor_position` pointer that lets the suggestion code place the
+cursor after a chosen record is also what makes dialog arrow navigation possible.
+`buildForm` wraps its vertical container in a `CatchEvent`: when `Left` arrives while the
+focused field's cursor is at 0, the handler focuses the previous field and sets its cursor
+to the field length; when `Right` arrives at the end of the content, it focuses the next
+field at 0, or the Submit button on the last field. Every other case returns `false`, so
+ordinary cursor movement, typing and the picker's `Up`/`Down`/`Enter` handling are
+unchanged.
+
 The wrapper in the snippet above is created for every slot at start-up, and the
 `PickerKind` test happens when the event arrives. That detail matters: checking the kind
 while `buildForm` runs would always see `None`, because dialogs are opened later, so the

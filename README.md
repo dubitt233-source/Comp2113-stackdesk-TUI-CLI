@@ -190,6 +190,11 @@ takes the highlighted record and moves to the next field. The Catalog and Circul
 `Borrow` buttons and the Users screen `Borrow book` button all open the Borrow dialog,
 with the currently selected record already filled in.
 
+Inside any dialog, `Left`/`Right` edit the text as usual, but at a field boundary they
+move the focus instead: `Left` at the start of a field jumps to the end of the previous
+field, and `Right` at the end of the last field jumps to `Submit` (on earlier fields it
+moves to the start of the next field). `Tab` still steps forward as before.
+
 Return and Renew ask for the **reader first** and then the book: once a reader is entered,
 the dialog prints that reader's open loans under the fields (or says there are none), so
 the book can be picked from a short, relevant list. In the Circulation register, `Enter`

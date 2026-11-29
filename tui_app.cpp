@@ -178,6 +178,7 @@ struct Ui {
 
     std::array<Component, kMaxFields> formInputs;
     Component formFocus;
+    Component formSubmitButton;
     Component formView;
     Component confirmView;
     Component confirmFirst;
@@ -2087,6 +2088,7 @@ Component buildForm(Ui& ui) {
         ui.formInputs[static_cast<std::size_t>(i)] = input;
     }
     auto submit = Button("Submit", [u] { submitForm(*u); }, boxButton());
+    ui.formSubmitButton = submit;
     auto cancel = Button("Cancel", [u] { closeForm(*u); }, boxButton());
     Components fields;
     for (int i = 0; i < kMaxFields; ++i) {
@@ -2096,7 +2098,55 @@ Component buildForm(Ui& ui) {
     fields.push_back(submit);
     fields.push_back(cancel);
     ui.formFocus = Container::Vertical(std::move(fields));
-    auto view = Renderer(ui.formFocus, [u, submit, cancel] {
+    // Arrow keys edit the text as usual, but at a field boundary they move the
+    // focus: Left at the start of a field goes to the end of the previous one,
+    // and Right at the end of the last field goes to Submit.
+    auto navigation = CatchEvent(ui.formFocus, [u](Event event) {
+        if (event != Event::ArrowLeft && event != Event::ArrowRight) return false;
+        int field = -1;
+        for (int i = 0; i < u->formFields; ++i) {
+            if (u->formInputs[static_cast<std::size_t>(i)]->Focused()) {
+                field = i;
+                break;
+            }
+        }
+        if (field < 0) {
+            if (u->formSubmitButton && u->formSubmitButton->Focused() &&
+                event == Event::ArrowLeft && u->formFields > 0) {
+                const int last = u->formFields - 1;
+                u->formCursor[static_cast<std::size_t>(last)] =
+                    static_cast<int>(u->formValues[static_cast<std::size_t>(last)].size());
+                u->formInputs[static_cast<std::size_t>(last)]->TakeFocus();
+                return true;
+            }
+            return false;
+        }
+        const std::size_t index = static_cast<std::size_t>(field);
+        const int cursor = u->formCursor[index];
+        const int length = static_cast<int>(u->formValues[index].size());
+        if (event == Event::ArrowLeft) {
+            if (cursor > 0) return false;  // let the Input move inside the text
+            if (field == 0) return false;
+            const std::size_t previous = static_cast<std::size_t>(field - 1);
+            u->formCursor[previous] =
+                static_cast<int>(u->formValues[previous].size());
+            u->formInputs[previous]->TakeFocus();
+            return true;
+        }
+        if (cursor < length) return false;  // let the Input move inside the text
+        if (field + 1 < u->formFields) {
+            const std::size_t next = static_cast<std::size_t>(field + 1);
+            u->formCursor[next] = 0;
+            u->formInputs[next]->TakeFocus();
+            return true;
+        }
+        if (u->formSubmitButton) {
+            u->formSubmitButton->TakeFocus();
+            return true;
+        }
+        return false;
+    });
+    auto view = Renderer(navigation, [u, submit, cancel] {
         Elements rows;
         for (int i = 0; i < u->formFields; ++i) {
             const std::size_t index = static_cast<std::size_t>(i);
