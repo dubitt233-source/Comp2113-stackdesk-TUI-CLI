@@ -1,9 +1,9 @@
 # StackDesk System Testing Report
 
-The terminal desk passed **82 of 82** automated checks on Linux with GCC 13 and the
+The terminal desk passed **83 of 83** automated checks on Linux with GCC 13 and the
 `-std=c++17 -pedantic-errors` flags. The 42 domain checks cover borrowing, returns,
 same-day return ordering, limits and reservations;
-thirty-six headless TUI checks cover the overview dashboard and the circulation register,
+thirty-seven headless TUI checks cover the overview dashboard and the circulation register,
 and four lock-lifecycle checks cover the database lock. The test
 suite is itself a
 C++ program (`tests/run_tests.cpp`) linked against the same library objects as the
@@ -14,7 +14,7 @@ make test
 ~~~
 
 The counts were confirmed on Ubuntu 24.04.1 (WSL2) with g++ 13.3.0 and re-run on
-Windows/MinGW with g++ 15.2.0; both builds reported `82 passed, 0 failed`.
+Windows/MinGW with g++ 15.2.0; both builds reported `83 passed, 0 failed`.
 
 ## Test strategy
 
@@ -149,7 +149,7 @@ A missing primary with a backup present is refused instead of starting empty.
 
 ### TUI frame checks (headless, part of `make test`)
 
-These thirty-six checks render `App::renderTuiFrame(width, 34, section, filter)` from a
+These thirty-seven checks render `App::renderTuiFrame(width, 34, section, filter)` from a
 seeded temporary database. Nothing is displayed and no key is pressed.
 
 | Check | Expected behaviour |
@@ -157,7 +157,8 @@ seeded temporary database. Nothing is displayed and no key is pressed.
 | TUI overview frame has the header | The overview frame contains `StackDesk`. |
 | TUI overview frame has the dashboard heading | The overview frame contains `Library overview`. |
 | TUI overview frame has the metric cards | The overview frame contains the `Catalog titles` card. |
-| TUI sidebar shows the Shift+Left hint | The sidebar renders `(Shift+Left: menu)` under the Quit button. |
+| TUI sidebar shows the Shift+Left hint | The sidebar renders `(Shift + Left)` at its bottom-left. |
+| TUI Shift+Left hint is orange | The hint is wrapped in the yellow ANSI colour. |
 | TUI frame is a full screen | The rendered frame is longer than 1,500 characters, so the layout filled the 110x34 screen. |
 | TUI catalog frame has the search box | The catalog frame contains `Search`. |
 | TUI catalog search row shows the Shift+Up hint | The catalog search row contains `(Shift + Up)`. |
@@ -254,17 +255,17 @@ the same layout is asserted deterministically by the frame checks above.
 
 ## Results
 
-All 82 checks passed:
+All 83 checks passed:
 
 ~~~
 $ make test
-82 passed, 0 failed
+83 passed, 0 failed
 ~~~
 
 The build is warning-free under `-std=c++17 -pedantic-errors -I. -O2 -Wall -Wextra
 -Wpedantic` (with `-pthread` added for the TUI translation unit and the final link) on
 Ubuntu 24.04.1 with g++ 13.3.0. The vendored header is addressed by its
-repository-relative path, so no extra include flag is needed. The 42 domain, thirty-six
-TUI and four lock checks also reported `82 passed, 0 failed` on Windows/MinGW g++ 15.2.0,
+repository-relative path, so no extra include flag is needed. The 42 domain, thirty-seven
+TUI and four lock checks also reported `83 passed, 0 failed` on Windows/MinGW g++ 15.2.0,
 where only the third-party translation unit relaxes `-pedantic-errors` to work around the
 vendored header's `NOMINMAX` redefinition.

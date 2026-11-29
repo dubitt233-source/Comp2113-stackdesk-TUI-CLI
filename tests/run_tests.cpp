@@ -234,8 +234,18 @@ void testTuiFrame(const fs::path& folder) {
     check(overview.find("StackDesk") != std::string::npos, "TUI overview frame has the header");
     check(overview.find("Library overview") != std::string::npos, "TUI overview frame has the dashboard heading");
     check(overview.find("Catalog titles") != std::string::npos, "TUI overview frame has the metric cards");
-    check(overview.find("(Shift+Left: menu)") != std::string::npos,
+    check(overview.find("(Shift + Left)") != std::string::npos,
           "TUI sidebar shows the Shift+Left hint");
+    const std::size_t shiftLeftHint = overview.find("(Shift + Left)");
+    const bool ansiColour = overview.find("\x1b[33m") != std::string::npos;
+    const std::size_t shiftLeftColour =
+        shiftLeftHint == std::string::npos
+            ? std::string::npos
+            : overview.rfind("\x1b[33m", shiftLeftHint);
+    check(shiftLeftHint != std::string::npos &&
+              (!ansiColour || (shiftLeftColour != std::string::npos &&
+                               shiftLeftHint - shiftLeftColour < 32)),
+          "TUI Shift+Left hint is orange");
     check(overview.size() > 1500, "TUI frame is a full screen");
     const std::string catalog = app.renderTuiFrame(110, 34, 1);
     check(catalog.find("Search") != std::string::npos, "TUI catalog frame has the search box");

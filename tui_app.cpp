@@ -2308,11 +2308,13 @@ Component buildCirculation(Ui& ui) {
     };
     MenuOption overdueOption = MenuOption::Vertical();
     overdueOption.on_enter = enterOverdue;
+    overdueOption.on_change = [u] { u->loanGroup = 0; };
     overdueOption.entries_option.transform = [u](const EntryState& state) {
         return loanMenuRow(*u, u->overdueRows, state);
     };
     MenuOption onLoanOption = MenuOption::Vertical();
     onLoanOption.on_enter = enterOnLoan;
+    onLoanOption.on_change = [u] { u->loanGroup = 1; };
     onLoanOption.entries_option.transform = [u](const EntryState& state) {
         return loanMenuRow(*u, u->onLoanRows, state);
     };
@@ -2873,7 +2875,7 @@ Component buildSidebar(Ui& ui) {
     auto quitButton = Button("Quit (F10)", [u] { u->quit(); },
                              ButtonOption::Ascii());
     auto menuHint = Renderer([] {
-        return text(" (Shift+Left: menu)") | dim;
+        return text("(Shift + Left)") | color(Color::Yellow);
     });
     ui.sidebarMenu = focusSwitch(Menu(&ui.sections, &ui.section, option),
                                  [roleButton] { roleButton->TakeFocus(); },
@@ -2883,6 +2885,7 @@ Component buildSidebar(Ui& ui) {
         roleButton,
         helpButton,
         quitButton,
+        Renderer([] { return filler(); }),
         menuHint,
     });
     return ui.sidebar;

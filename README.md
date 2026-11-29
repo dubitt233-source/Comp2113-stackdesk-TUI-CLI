@@ -199,7 +199,7 @@ a main panel, and a status footer showing the result of the last action.
 | --------------- | -------------------------------------------------------------------------------------------------------------------------- |
 | Up / Down       | Move the highlight in the current list or menu.                                                                            |
 | Shift+Up        | Jump to the search box of the Catalog, Users, Circulation or Reservations page.                                            |
-| Shift+Left      | Jump back to the section menu from any page (the sidebar shows this hint under Quit).                                      |
+| Shift+Left      | Jump back to the section menu from any page (the sidebar shows this hint at its bottom-left).                                |
 | Shift+Down      | Jump to the first button of the current page's bottom action bar.                                                          |
 | Tab / Shift+Tab | Move to the next or previous control in the current panel.                                                                 |
 | Left / Right    | Move between the sidebar and the main panel.                                                                               |
@@ -210,7 +210,8 @@ a main panel, and a status footer showing the result of the last action.
 | F10             | Quit.                                                                                                                      |
 
 The Catalog, Users, Circulation and Reservations search rows end with an amber
-`(Shift + Up)` hint, and the sidebar shows `(Shift+Left: menu)` under `Quit (F10)`.
+`(Shift + Up)` hint, and the sidebar shows an orange `(Shift + Left)` pinned to its
+bottom-left corner.
 
 Forms — add book, add user, edit book, edit user, edit topics, set desk date, borrow,
 return, renew, join the waiting queue and cancel a reservation — open as modal dialogs
