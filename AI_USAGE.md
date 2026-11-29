@@ -94,10 +94,12 @@ found only by compiling and running:
   stores the owner process id; on start the id is checked for liveness, a stale directory
   is moved aside atomically and recovered, and only a lock owned by a running process is
   refused. Four regression checks in `tests/run_tests.cpp` cover both halves.
-- **What a frame cannot show.** A pty-driven smoke script (`tests/tui_smoke.sh`) was
-  added for the paths that need the actual event loop: startup and F10 quit, the help
-  overlay, the F2 role switch, a borrow typed entirely through the modal form and saved
-  to the snapshot, and the piped fallback to the line-based menu.
+- **What a frame cannot show.** The paths that need the actual event loop — startup and
+  F10 quit, the help overlay, the F2 role switch, a borrow typed entirely through the
+  modal form and saved to the snapshot, and the piped fallback to the line-based menu —
+  were driven through a temporary pseudo-terminal harness during development. The harness
+  is not committed: the submitted project is C++ and a `Makefile` only, so the committed
+  acceptance test remains the pure C++ suite in `tests/run_tests.cpp`.
 
 The `make test` target is the acceptance gate: a change is kept only when all checks
 pass and the build stays warning-free under `-Wall -Wextra -Wpedantic` with

@@ -33,21 +33,19 @@ for visible text such as the header, the totals panel and the section menu.
 In the domain tests, time is controlled explicitly: the test sets `s.day` to a chosen date
 instead of reading the wall clock, so overdue and pickup windows are reproducible.
 
-Two additional levels of checking cover what a frame cannot. First, the menu interface
-was exercised end-to-end by piping a scripted sequence of keystrokes into
-`./stackdesk` (mode choice, add book, add user, open the catalog, borrow, set the date,
-export a report) and inspecting the printed screens; a separate scripted parity run
-(`--cli`, choose Admin, add a book, exit) created the `BOOK` record in the snapshot,
-confirming that the menu path still writes the same format. Second, `tests/tui_smoke.sh`
-drives the real TUI through a pseudo-terminal (`util-linux script`) and checks the
-interactive paths that frames skip: startup and F10 quit, the help overlay, the role
-switch, a borrow typed through the modal form, an admin add-book, a CSV export, and the
-piped fallback to the line-based menu. It is optional and Linux-only, is not part of
-`make test`, and runs with `make smoke`:
-
-~~~bash
-make smoke    # bash + util-linux script + coreutils timeout; prints 15 check lines
-~~~
+Two additional levels of checking cover what a frame cannot, and neither adds a second
+language to the submitted project. First, the menu interface was exercised end-to-end by
+piping a scripted sequence of keystrokes into `./stackdesk` (mode choice, add book, add
+user, open the catalog, borrow, set the date, export a report) and inspecting the printed
+screens; a separate scripted parity run (`--cli`, choose Admin, add a book, exit) created
+the `BOOK` record in the snapshot, confirming that the menu path still writes the same
+format. Second, during development the full-screen event loop was driven through a
+temporary pseudo-terminal harness that checked startup and F10 quit, the help overlay, the
+role switch, a borrow typed through the modal form, an admin add-book, a CSV export and
+the piped fallback to the line-based menu. That harness was a development aid only and is
+not committed: the submitted project is C++ and a `Makefile` only, and the headless frame
+checks above cover the screen layout deterministically. The committed acceptance gate is
+therefore `make test`, the pure C++ suite below.
 
 ## Test cases
 
@@ -170,34 +168,16 @@ refusing to start; the live case is simulated with two `Storage` objects in one 
 | a lock held by a live process is refused | A second `Storage` on the same path throws instead of silently sharing the database. |
 | a refused attempt leaves the live lock in place | The refusing attempt does not delete the owner's lock directory. |
 
-### Interactive smoke checks (optional, Linux only)
+### Interactive verification performed during development
 
-`tests/tui_smoke.sh` drives the real event loop through a pseudo-terminal. The 15 checks
-are grouped by scenario below; each line is printed by the script as `PASS`/`FAIL`.
-
-| Check | Expected behaviour |
-| --- | --- |
-| TUI starts and quits with F10 (exit 0) | The process starts on a pty, draws a frame, and F10 exits cleanly. |
-| TUI draws the StackDesk header | The captured screen contains `StackDesk`. |
-| TUI draws the overview totals | The captured screen contains `Library totals`. |
-| help overlay opens and closes (exit 0) | F1 opens the overlay, Escape closes it, and the process still exits cleanly. |
-| help overlay shows the key guide | The captured screen contains `keyboard guide`. |
-| F2 switches the header to Admin mode | The header shows `Admin` after F2. |
-| borrow form saves a new loan (exit 0) | The catalog is navigated to the borrow form; `LOAN "BK410" "S03"` is written to the snapshot. |
-| borrow form reports success in the footer | The footer contains `Borrowed BK410 to S03`. |
-| admin adds a book through the overview form (exit 0) | F2, then the overview form creates `BOOK "BK900"` in the snapshot. |
-| add-book form reports success in the footer | The footer contains `Added BK900`. |
-| reports screen exports all users to CSV (exit 0) | The Reports screen writes `report.csv` starting with `book_id,user_id,tier`. |
-| report export reports success in the footer | The footer contains `Wrote report.csv`. |
-| piped input falls back to the line menu (exit 0) | With stdin piped, the program uses the line-based menu and exits cleanly. |
-| piped fallback prints the closing message | The captured output contains `Desk closed`. |
-| piped fallback explains the fallback | The captured error stream contains `line-based menu`. |
-
-On Ubuntu the script printed:
-
-~~~
-TUI smoke tests: 15 of 15 passed
-~~~
+The full-screen event loop cannot be driven by a plain C++ assertion, so during
+development it was driven through a temporary pseudo-terminal harness that checked:
+startup and F10 quit; the help overlay opening and closing; the F2 role switch; a borrow
+entered entirely through the modal form and written to the snapshot; an admin add-book
+through the overview form; an all-users CSV export from the Reports screen; and the piped
+fallback to the line-based menu. The harness is not part of the repository because the
+submission is C++ and a `Makefile` only; the same layout is asserted deterministically by
+the frame checks above.
 
 ## Results
 

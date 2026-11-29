@@ -27,7 +27,7 @@ TUI_STANDARD := -std=c++17
 TUI_DEFINES := -DUNICODE -D_UNICODE -DNOMINMAX
 endif
 
-.PHONY: all clean run test demo frame smoke
+.PHONY: all clean run test demo frame
 
 all: $(TARGET)
 
@@ -55,11 +55,6 @@ frame: $(TARGET)
 # The test binary links the same library objects but its own main().
 test: $(TARGET) build/tests
 	./build/tests
-
-# Interactive end-to-end checks: drives the real TUI through a pseudo-terminal
-# (needs bash, util-linux `script` and coreutils `timeout`, Linux only).
-smoke: $(TARGET)
-	bash tests/tui_smoke.sh
 
 build/tests: tests/run_tests.cpp $(LIB_OBJECTS)
 	@mkdir -p build

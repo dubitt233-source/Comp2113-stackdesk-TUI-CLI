@@ -67,8 +67,7 @@ and easy to capture. `--frame-section` accepts `overview`, `catalog`, `users`,
 
 `make demo` runs a seeded demonstration database — seven titles, four student readers,
 two faculty readers, four open loans and one waiting queue — `make frame` prints one
-sample full-screen frame, `make test` builds and runs the C++ test suite, `make smoke`
-runs the optional pseudo-terminal checks of the full-screen interface on Linux, and
+sample full-screen frame, `make test` builds and runs the C++ test suite, and
 `make clean` removes build output.
 
 Object files are platform-specific. Only when moving the same working copy between a
