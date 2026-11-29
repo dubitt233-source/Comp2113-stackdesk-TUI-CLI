@@ -1,0 +1,4 @@
+# Keep the repository independent of the contributor's platform. Graders build
+# on Linux, so every text file is stored and checked out with LF endings; this
+# also stops Windows checkouts from showing phantom modifications under Linux.
+* text=auto eol=lf
