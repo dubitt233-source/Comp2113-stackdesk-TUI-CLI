@@ -202,11 +202,14 @@ cycle; when it is at the last position, `Right` steps on. The cycle is
 field end → … → `Submit`, and `Left` reverses it. An empty field counts as a single stop;
 `Tab` still steps forward as before.
 
-Return and Renew ask for the **reader first** and then the book: once a reader is entered,
-the dialog prints that reader's open loans under the fields (or says there are none), so
-the book can be picked from a short, relevant list. In the Circulation register, `Enter`
-on an Active or Recent row opens a small **Loan actions** box with `Return` and `Renew`
-buttons already matched to that loan.
+Every book/user dialog puts the cursor where input is still needed: when the book was
+already chosen (Catalog, Reservations) it starts in the **User** box; when the reader was
+already chosen (Users) it starts in the **Book** box; from a Circulation loan both defaults
+are filled, so it starts on **Submit**. The arrow and Tab navigation is unchanged, so a
+default can still be changed. Return and Renew list **Book first and User second**; once a
+user is entered, their open loans are printed under the fields (or the dialog says there
+are none). In the Circulation register, `Enter` on an Active or Recent row opens a small
+**Loan actions** box with `Return` and `Renew` buttons already matched to that loan.
 
 The five loan/hold actions — Borrow, Return, Renew, Join the waiting queue and Cancel a
 reservation — end with a **final check**: submitting the form opens a confirmation box

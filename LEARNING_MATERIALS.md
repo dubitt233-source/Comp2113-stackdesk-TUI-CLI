@@ -374,15 +374,18 @@ history reuses exactly the same pattern: two ASCII header buttons owned by the `
 open/closed flag each, one shared column row above them, and the history split into open
 and closed rows before either group is rendered.
 
-Return and Renew reuse the same dialog but reverse the fields, asking for the reader
-first. Their `openForm` call installs a `formNote` callback, so the dialog renderer
-recomputes a line after every keystroke: it resolves the entered reader and lists that
-reader's open loans, or says there are none. `Enter` on an Active or Recent row goes
-through `MenuOption::on_enter`, which fills a small state block (book, reader, dates,
-status) and opens another `Modal`; its `Return` and `Renew` buttons close that popup and
-open the matching form with the same values, which is why the two paths behave
-identically. The Returned view simply wraps the two bottom buttons in `Maybe`, so they
-disappear without any special-case event code.
+Return and Renew use the same dialog as Borrow: Book first, User second. Their `openForm`
+call installs a `formNote` callback, so the dialog renderer recomputes a line after every
+keystroke: it resolves the entered user and lists that user's open loans, or says there are
+none. After `openForm`, `focusFormReadyField` walks the fields and focuses the first one
+that is still empty, or Submit when every field already has a default — so Catalog's
+Borrow starts in User, Users' Return starts in Book, and Circulation's Return/Renew starts
+on Submit while the arrow keys can still reach the prefilled boxes. `Enter` on an Active or
+Recent row goes through `MenuOption::on_enter`, which fills a small state block (book,
+reader, dates, status) and opens another `Modal`; its `Return` and `Renew` buttons close
+that popup and open the matching form with the same values, which is why the two paths
+behave identically. The Returned view simply wraps the two bottom buttons in `Maybe`, so
+they disappear without any special-case event code.
 
 The register's arrow navigation is one more `CatchEvent`, this time wrapping the focus
 container rather than a child. Its handler sees the key before the widgets and builds the

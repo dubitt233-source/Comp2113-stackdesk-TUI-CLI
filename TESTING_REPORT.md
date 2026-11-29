@@ -202,7 +202,9 @@ startup and F10 quit; the F2 role switch; a borrow
 entered entirely through the modal form and written to the snapshot; the searchable Book
 and User fields of the Borrow dialog (typing narrows the suggestions, `Up`/`Down` moves
 the highlight and `Enter` takes the record); the same dialog opened from the Users screen
-`Borrow book` button; the reader-first Return/Renew dialogs with their open-loan note; the
+`Borrow book` button; the book-first Return/Renew dialogs with their open-loan note; the
+dialogs opening with the cursor on the empty field (or on Submit when both defaults are
+already filled) while arrows still reach the prefilled fields; the
 loan-action popup opened by `Enter` on an Active/Recent row; the Circulation arrow
 navigation (a linear `Active`→`Recent`→`Returned`→search box→`Borrow`→`Return`→`Renew`
 walk, with `Left` reversing out to the section menu, `Left`/`Right` stepping out of the

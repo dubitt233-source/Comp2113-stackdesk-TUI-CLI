@@ -299,6 +299,21 @@ void openForm(Ui& ui, std::string title, std::vector<std::string> labels,
     if (ui.formInputs[0]) ui.formInputs[0]->TakeFocus();
 }
 
+// After a book/user dialog opens, put the cursor where input is still needed:
+// the first empty field, or Submit when both defaults are already filled.
+// The normal arrow/Tab navigation still lets the reader change a default.
+void focusFormReadyField(Ui& ui) {
+    for (int i = 0; i < ui.formFields; ++i) {
+        const std::size_t at = static_cast<std::size_t>(i);
+        if (trimText(ui.formValues[at]).empty()) {
+            ui.formCursor[at] = 0;
+            ui.formInputs[at]->TakeFocus();
+            return;
+        }
+    }
+    if (ui.formSubmitButton) ui.formSubmitButton->TakeFocus();
+}
+
 // --- data refresh ---------------------------------------------------------
 void refreshCatalog(Ui& ui) {
     ui.catalogRows = listBooks(ui.state, ui.catalogSearch);
@@ -723,16 +738,16 @@ void openBorrowForm(Ui& ui, const std::string& book,
                  });
              },
              {PickerKind::Books, PickerKind::Users});
+    focusFormReadyField(ui);
 }
-
 void openReturnForm(Ui& ui, const std::string& book, const std::string& user) {
     Ui* u = &ui;
     openForm(ui, "Return a book",
-             {"User (id or name)", "Book (id or title)"}, {user, book},
-             "Choose the reader first; their open loans appear under the fields. Type part of an ID or name: Up/Down selects, Enter takes it.",
+             {"Book (id or title)", "User (id or name)"}, {book, user},
+             "The book is filled when opened from a title; the reader's open loans appear under the fields. Type part of an ID or name: Up/Down selects, Enter takes it.",
              [u] {
-                 const std::string userId = trimText(u->formValues[0]);
-                 const std::string bookId = trimText(u->formValues[1]);
+                 const std::string bookId = trimText(u->formValues[0]);
+                 const std::string userId = trimText(u->formValues[1]);
                  std::vector<std::string> lines = bookReaderLines(*u, bookId, userId);
                  if (const Loan* loan = openLoanOf(*u, bookId, userId)) {
                      lines.push_back("Borrowed  " + loan->issued.str());
@@ -753,18 +768,19 @@ void openReturnForm(Ui& ui, const std::string& book, const std::string& user) {
                      }
                  });
              },
-             {PickerKind::Users, PickerKind::Books});
-    ui.formNote = [u] { return readerLoanNote(*u, u->formValues[0]); };
+             {PickerKind::Books, PickerKind::Users});
+    ui.formNote = [u] { return readerLoanNote(*u, u->formValues[1]); };
+    focusFormReadyField(ui);
 }
 
 void openRenewForm(Ui& ui, const std::string& book, const std::string& user) {
     Ui* u = &ui;
     openForm(ui, "Renew a loan",
-             {"User (id or name)", "Book (id or title)"}, {user, book},
-             "Choose the reader first; their open loans appear under the fields. A renewal restarts one loan term.",
+             {"Book (id or title)", "User (id or name)"}, {book, user},
+             "The book is filled when opened from a title; the reader's open loans appear under the fields. A renewal restarts one loan term.",
              [u] {
-                 const std::string userId = trimText(u->formValues[0]);
-                 const std::string bookId = trimText(u->formValues[1]);
+                 const std::string bookId = trimText(u->formValues[0]);
+                 const std::string userId = trimText(u->formValues[1]);
                  std::vector<std::string> lines = bookReaderLines(*u, bookId, userId);
                  if (const Loan* loan = openLoanOf(*u, bookId, userId)) {
                      const auto reader = u->state.users.find(userId);
@@ -789,8 +805,9 @@ void openRenewForm(Ui& ui, const std::string& book, const std::string& user) {
                      }
                  });
              },
-             {PickerKind::Users, PickerKind::Books});
-    ui.formNote = [u] { return readerLoanNote(*u, u->formValues[0]); };
+             {PickerKind::Books, PickerKind::Users});
+    ui.formNote = [u] { return readerLoanNote(*u, u->formValues[1]); };
+    focusFormReadyField(ui);
 }
 
 void openReserveForm(Ui& ui, const std::string& book) {
@@ -825,6 +842,7 @@ void openReserveForm(Ui& ui, const std::string& book) {
                  });
              },
              {PickerKind::Books, PickerKind::Users});
+    focusFormReadyField(ui);
 }
 
 void openCancelHoldForm(Ui& ui, const std::string& book) {
@@ -852,6 +870,7 @@ void openCancelHoldForm(Ui& ui, const std::string& book) {
                  });
              },
              {PickerKind::Books, PickerKind::Users});
+    focusFormReadyField(ui);
 }
 
 // --- per-record action popup ---------------------------------------------
