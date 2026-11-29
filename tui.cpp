@@ -53,6 +53,14 @@ bool interactive() {
     return tty;
 }
 
+bool inputInteractive() {
+#ifdef _WIN32
+    return _isatty(_fileno(stdin)) != 0;
+#else
+    return isatty(fileno(stdin)) != 0;
+#endif
+}
+
 std::string paint(const std::string& text, const char* colour) {
     if (!interactive()) return text;
     return std::string(colour) + text + kReset;

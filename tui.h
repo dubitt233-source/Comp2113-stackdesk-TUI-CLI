@@ -7,6 +7,9 @@ namespace tui {
 // True when standard output is an interactive terminal. When false (piped or
 // captured), colour and full-screen clears are suppressed so logs stay readable.
 bool interactive();
+// True when standard input is an interactive terminal as well. The full-screen
+// desk needs both ends to be a terminal; otherwise the menu fallback is used.
+bool inputInteractive();
 
 // --- styling -------------------------------------------------------------
 extern const char* reset;

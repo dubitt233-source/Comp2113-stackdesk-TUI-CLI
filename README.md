@@ -1,19 +1,20 @@
 # StackDesk — Terminal Library Desk
 
 StackDesk is a C++17 terminal application for a small campus library desk. It runs
-entirely in the terminal with a menu-driven, box-drawn interface and saves its data to
-a plain text snapshot file. There is no network service, no browser, and no scripting
-language: the program is C++ and a `Makefile` only.
+entirely in the terminal: the default interface is a full-screen, keyboard-driven TUI,
+and a line-based menu remains available for redirected or scripted sessions. Data is
+saved to a plain text snapshot file. There is no network service, no browser, and no
+scripting language: the program is C++ and a `Makefile` only.
 
-Staff and students use the same program in one of two modes chosen at startup:
+Staff and students use the same program in one of two modes: a line-based session asks
+which mode to use when it starts, while the TUI starts in User mode. `F2` switches mode at
+any time in the TUI, and `M` does the same in the line-based menu. No login is required.
+The mode only controls which actions are offered.
 
 - **User** — borrow, return, renew, join a waiting queue, search the catalog, and
   export a report.
 - **Admin** — everything a user can do, plus adding and editing books and users,
   editing subject topics, and moving the desk date to test overdue behaviour.
-
-The mode can be switched at any time with `M`; no login is required. The mode only
-controls which actions are offered.
 
 ## Build and run on the CS Academy server
 
@@ -24,48 +25,118 @@ make
 ./stackdesk
 ~~~
 
+`./stackdesk` opens the full-screen TUI when both standard input and standard output
+are terminals. When either is redirected — a piped test script or a captured log — the
+program falls back to the line-based menu so automated sessions still work. `--cli`
+forces the line-based menu even on an interactive terminal.
+
 The Makefile compiles every source file with:
 
 ~~~bash
 g++ -std=c++17 -pedantic-errors -Wall -Wextra -Wpedantic
 ~~~
 
-No external libraries are used. Only the C++ standard library is required.
+and adds `-Ithird_party/ftxui` for the vendored header plus `-pthread`, which the library
+uses for the standard threading primitives (`std::mutex`, `std::condition_variable`);
+FTXUI itself requires C++17. Nothing has to be installed system-wide and no package
+manager runs: `make` is enough, including offline on the CS Academy server. On
+Windows/MinGW the Makefile relaxes `-pedantic-errors` for the single translation unit
+that includes the third-party header, because the header redefines `NOMINMAX`, which
+MinGW's libstdc++ predefines; the Linux build used for grading stays fully strict.
 
 Useful options:
 
 ~~~bash
-./stackdesk --db library.db          # choose the snapshot file
-./stackdesk --date 2026-11-01        # fix the desk date for a reproducible test
-./stackdesk --seed                   # fill a new empty database with demo records
+./stackdesk                                    # full-screen TUI (interactive terminal)
+./stackdesk --cli                              # line-based menu instead of the TUI
+./stackdesk --frame 100x30                     # print one rendered TUI frame and exit
+./stackdesk --frame 100x30 --frame-section catalog   # frame preview of one section
+./stackdesk --db library.db                    # choose the snapshot file
+./stackdesk --date 2026-11-01                  # fix the desk date for a reproducible test
+./stackdesk --seed                             # fill a new empty database with demo records
 ./stackdesk --help
 ~~~
 
-`make demo` runs a seeded demonstration database, `make test` builds and runs the
-C++ test suite, and `make clean` removes build output.
+`--frame` renders the TUI once at the given width and height and prints it to standard
+output without needing a terminal, which makes the screen layout deterministic to check
+and easy to capture. `--frame-section` accepts `overview`, `catalog`, `users`,
+`circulation`, `reservations`, or `reports`.
+
+`make demo` runs a seeded demonstration database, `make frame` prints one sample
+full-screen frame, `make test` builds and runs the C++ test suite, `make smoke` runs the
+optional pseudo-terminal checks of the full-screen interface on Linux, and `make clean`
+removes build output.
+
+## Third-party library
+
+The TUI is built on FTXUI, vendored inside the repository as one self-contained header:
+
+| Property | Value |
+| --- | --- |
+| Library | FTXUI (Functional Terminal User Interface) |
+| Version | 7.0.3, amalgamated build `f921fad` |
+| Licence | MIT, copyright Arthur Sonzogni; `LICENSE` shipped next to the header |
+| Path | `third_party/ftxui/ftxui_all.hpp` |
+| Integration | Header-only; `#define FTXUI_IMPLEMENTATION` appears in exactly one translation unit, `tui_app.cpp`, which is also the only file that includes the header. |
+
+The amalgamated single header contains both the declarations and the implementation, so
+copying the directory is the whole installation step; upstream FTXUI otherwise ships its
+implementation as `.cpp` sources, and the amalgamated release is the distribution it
+documents for header-only use. Provenance — the upstream URL, the exact version tag and
+the SHA-256 checksum — is recorded in `third_party/ftxui/README.md`. Because the header
+lives in the working tree, the grader can run `make` with no network access, no root
+installation and no dependency resolution; the only requirements are a C++17 compiler and
+a terminal, and the Makefile supplies the include path and the threading flag.
 
 ## What the screens show
 
 | Screen | Contents |
 | --- | --- |
-| Overview | Catalog titles, users, total copies, copies on loan, overdue loans, readers waiting in queues. |
-| Catalog | Searchable book table with copies, copies left, copies on loan and queue length. A detail view shows the brief, topics and the reservation queue, and offers borrow/reserve. |
-| Users | Searchable user table with tier and open/overdue counts. A detail view shows the loan history and offers return/renew. |
+| Overview | Catalog titles, users, total copies, copies on loan, overdue loans, readers waiting in queues. Admin can add a book or a user from here. |
+| Catalog | Searchable book table with copies, copies left, copies on loan and queue length. A detail view shows the brief, topics and the reservation queue, and offers borrow/reserve; admin can edit the book and its topics. |
+| Users | Searchable user table with tier and open/overdue counts. A detail view shows the loan history and offers return/renew; admin can edit the user. |
 | Circulation | Every loan with borrowed date, due date, renewal count and status (On loan / Overdue / Returned). Borrow, return, renew, and (admin) set the desk date. |
 | Reservations | A title's FIFO queue, position and pickup promise; join or cancel a reservation. |
 | Reports | Export a CSV report for one user, for all users, or an inventory/queue summary. |
+
+Every successful action is saved immediately by rewriting the snapshot exactly as the
+line-based menu does. A rejected action leaves the data untouched and reports the reason
+in the status footer, in red; a successful one reports it in green.
+
+## TUI layout and key bindings
+
+The screen has a header (project name, current role, desk date and key hints), a left
+sidebar listing the six sections plus `Switch role (F2)`, `Help (F1)` and `Quit (F10)`,
+a main panel, and a status footer showing the result of the last action.
+
+| Key | Action |
+| --- | --- |
+| Up / Down | Move the highlight in the current list or menu. |
+| Tab / Shift+Tab | Move to the next or previous control in the current panel. |
+| Left / Right | Move between the sidebar and the main panel. |
+| Enter | Open the highlighted section, or activate the focused button; in a form, move to the next field or submit on the last one. |
+| Esc | Return to the section menu, or close a dialog. |
+| F1 | Open or close the help overlay. |
+| F2 | Switch between User and Admin mode. |
+| F10 | Quit. |
+
+Forms — add book, add user, edit book, edit user, edit topics, set desk date, borrow,
+return, renew, join the waiting queue and cancel a reservation — open as modal dialogs
+with labelled text fields and Submit/Cancel buttons. Invalid input is reported inline in
+red and does not close the dialog.
 
 ## How the code meets the technical requirements
 
 | Requirement | Implementation |
 | --- | --- |
 | Self-learned non-syllabus topic | Runtime polymorphism and smart-pointer ownership: `LoanPolicy` is an abstract base class with `virtual` methods; `StudentPolicy` and `FacultyPolicy` override them, and `Policies` owns both through `std::unique_ptr`. See `policy.h` and `policy.cpp`. |
+| Additional self-learned topic: header-only third-party library | FTXUI 7.0.3 is vendored as one amalgamated header in `third_party/ftxui/ftxui_all.hpp` and integrated with the single-translation-unit `FTXUI_IMPLEMENTATION` pattern in `tui_app.cpp`. See "Third-party library" above and Chapter 2 of the learning materials. |
 | Dynamic memory management | `std::unique_ptr<LoanPolicy>` members own heap objects and release them automatically; the base class has a virtual destructor so deletion through the base type is correct. No manual `delete` is written. |
 | Structured data organisation | `std::map` indexes books and users by ID; `std::vector` stores the loan log and report rows; `std::deque` keeps each title's FIFO reservation queue with cheap removal. |
 | File input/output | `storage.cpp` reads and writes a versioned text snapshot (`STACKDESK 2`), validates every record on load, and replaces the primary file only after a complete validated draft is written. A one-generation backup (`FILE.db.bak`) is kept. |
-| Multi-file architecture | Declarations in `date.h`, `policy.h`, `model.h`, `storage.h`, `desk.h`, `tui.h`, `app.h`; implementations in the matching `.cpp` files; `main.cpp` is the entry point. |
-| Modular functions and modes | Domain modules (`catalog`, `users`, `circulation`, `reservations`, `reports`) are independent of the presentation layer; the terminal UI (`tui.cpp`, `app.cpp`) drives them. Two operating modes change the available actions. |
-| External header-only libraries | None. |
+| Multi-file architecture | Declarations in `date.h`, `policy.h`, `model.h`, `storage.h`, `desk.h`, `tui.h`, `app.h`; implementations in the matching `.cpp` files; `tui_app.cpp` implements the full-screen TUI; `main.cpp` is the entry point. |
+| Modular functions and modes | Domain modules (`catalog`, `users`, `circulation`, `reservations`, `reports`) are independent of the presentation layer; the full-screen TUI (`tui_app.cpp`) and the line-based menu (`tui.cpp`, `app.cpp`) both drive them. Two operating modes change the available actions. |
+| External header-only libraries | FTXUI 7.0.3 (MIT) for the TUI, vendored in-tree and built from source by the Makefile. The standard library is otherwise the only dependency. |
 
 ## Storage format
 
@@ -87,6 +158,9 @@ reports the failing line. A missing primary with a backup present is refused rat
 than silently started empty. A second desk process cannot open the same database
 until the first exits.
 
+The TUI and the line-based menu share this format; switching between them changes only
+the presentation layer, never the file.
+
 ## Team roster and work areas
 
 | Team member | Student ID |
@@ -103,7 +177,7 @@ until the first exits.
 | B | User registration, query and editing in `users.cpp`. |
 | C | Borrowing, renewals and returns in `circulation.cpp` with `policy.cpp`. |
 | D | FIFO reservations and pickup expiry in `reservations.cpp`; reports in `reports.cpp`. |
-| E | Persistence in `storage.cpp`, terminal presentation in `tui.cpp`/`app.cpp`, build in `Makefile`. |
+| E | Persistence in `storage.cpp`, terminal presentation in `tui.cpp`/`app.cpp`, full-screen TUI in `tui_app.cpp`, third-party header vendoring, and build in `Makefile`. |
 
 ## Project evidence
 

@@ -101,3 +101,327 @@ Run the program and borrow as a student and as a faculty member; open
 2. Why is `virtual ~LoanPolicy() = default;` required when `Policies` deletes through
    `LoanPolicy*`?
 3. Explain why `Policies` cannot be copied, and what would go wrong if it were.
+
+---
+
+# Header-Only Third-Party Libraries and Declarative Terminal UIs
+
+The previous chapter covered the advanced language feature used by the borrowing rules.
+This chapter covers the second advanced topic the team taught itself for the full-screen
+interface: consuming a header-only third-party library without a package manager, using
+the official amalgamated single-header distribution of FTXUI 7.0.3, and describing the
+screen as a tree of elements and components. The course specification (section 3.2) lists
+FTXUI among the suggested header-only libraries, and the project rule is that such a
+library must be self-contained inside the repository and build without root installation,
+a package manager, or network access.
+
+## What a header-only library is
+
+A header-only library ships only headers. Declarations and definitions both live in
+`.hpp` files; the consumer adds the directory to the include path and the compiler
+compiles the library's code as part of the consumer's own translation units. There is no
+`.a` or `.so` archive to build or link, and nothing to install system-wide.
+
+This has consequences worth knowing:
+
+- **The compiler is the build system.** There is no separate library step, no version of
+  a pre-built binary to match against the compiler's ABI.
+- **The version is fixed by the vendored copy.** The header in the repository is the
+  version that is compiled, on every machine.
+- **Every including translation unit re-parses the code.** A large header slows the
+  compile of the files that include it.
+- **The one-definition rule matters more, not less.** Any non-inline function or object
+  definition in the header must be emitted exactly once across the whole program.
+
+## Vendoring: why the library lives in the repository
+
+"Vendoring" means copying the dependency's source into the project and committing it
+together with the project. It is the only integration route that satisfies the grading
+rule stated in the specification:
+
+| Requirement | How the repository meets it |
+| --- | --- |
+| Self-contained in the repository | `third_party/ftxui/ftxui_all.hpp` and `LICENSE` are committed. |
+| No root installation | No `apt`, `sudo`, `vcpkg` or manual copy into system directories. |
+| No package manager or network | The compiler reads the local header; `make` runs offline. |
+| Reproducible build | Version 7.0.3 is fixed, and its SHA-256 is recorded in `third_party/ftxui/README.md`. |
+| Licence compliance | The MIT notice is shipped in the same directory; provenance records the upstream URL, release and checksum. |
+
+The vendored file is 665,037 bytes and 19,547 non-blank lines, and it is compiled into a
+single object file, `build/tui_app.o`. Only one translation unit pays the compile cost,
+which is why this dependency does not slow down the rest of the build. A larger header is
+acceptable here because the alternative — an installed dependency — is ruled out by the
+course requirements, not because the file is small.
+
+## The single-header and FTXUI_IMPLEMENTATION pattern
+
+Upstream FTXUI normally distributes its implementation as `.cpp` sources. The project
+uses the official `ftxui-amalgamated.zip` release instead, which is the distribution FTXUI
+documents for header-only use: every header and source file of the library is concatenated
+into one file, with all declarations at the top and the implementations guarded behind a
+macro. The declarations are always visible; the definitions are compiled only in the
+translation unit that defines `FTXUI_IMPLEMENTATION` before including the header. In
+`tui_app.cpp` that is exactly two lines:
+
+~~~cpp
+#define FTXUI_IMPLEMENTATION
+#include "ftxui_all.hpp"
+~~~
+
+The same convention is used by other single-header libraries, for example `stb`
+(`#define STB_IMAGE_IMPLEMENTATION`) and `doctest`
+(`#define DOCTEST_CONFIG_IMPLEMENT`): declarations everywhere, definitions emitted once.
+
+The rules that follow from this pattern:
+
+- `FTXUI_IMPLEMENTATION` must be defined in exactly one translation unit. `tui_app.cpp`
+  is that unit; the Makefile comment marks it and gives it its own compile rule.
+- If two units define it, the linker reports duplicate definitions of FTXUI functions.
+  If none does, the linker reports undefined references to them.
+- The include guard (here `FTXUI_AMALGAMATED_HPP`) only prevents including the header
+  twice in the same file; it cannot police two different files defining the
+  implementation.
+
+The third-party header also forced one build detail. On Windows/MinGW the amalgamated
+header redefines `NOMINMAX`, which MinGW's libstdc++ already predefines, and
+`-pedantic-errors` rejects that in code the project does not own. The Makefile therefore
+relaxes the pedantic flag for `build/tui_app.o` only, and only on Windows; the Linux build
+that is graded keeps the full strict flags. This is handled in the build file rather than
+by editing vendored code.
+
+## Declarative screens: two trees
+
+FTXUI keeps two separate trees, and understanding the split is the core of the library.
+
+- **The element tree** is what a frame looks like. An `Element` is a handle to a node
+  tree built from helpers such as `text`, `hbox`, `vbox`, `separator`, `paragraph`,
+  `border`, `filler`, `size` and `flex`, and styled with decorators applied through
+  `operator|`, for example `text("StackDesk") | bold | color(Color::Cyan)`.
+- **The component tree** is what the interface can do. A `Component` is a long-lived,
+  stateful object that knows whether it is focused and how to react to events. Containers
+  (`Container::Vertical`, `Container::Horizontal`, `Container::Tab`) and widgets (`Menu`,
+  `Input`, `Button`) are components.
+
+A `Renderer` connects the two: it wraps a component and calls a lambda at render time to
+produce the element tree. The components are built once, in `prepareComponents`; the
+element tree is rebuilt on every frame from the current desk state. `buildOverview`
+shows the pattern, including role gating with `Maybe`:
+
+~~~cpp
+Component buildOverview(Ui& ui) {
+    Ui* u = &ui;
+    const auto admin = [u] { return u->role == Role::Admin; };
+    auto addBook = Maybe(Button("Add book", [u] { openAddBookForm(*u); },
+                                boxButton()), admin);
+    auto addUser = Maybe(Button("Add user", [u] { openAddUserForm(*u); },
+                                boxButton()), admin);
+    auto openCatalog = Button("Open catalog", [u] { u->section = 1; },
+                              boxButton());
+    auto actions = Container::Horizontal({addBook, addUser, openCatalog});
+    return Renderer(actions, [u, actions] { return overviewBody(*u, actions); });
+}
+~~~
+
+The button callback only mutates `Ui`; it knows nothing about colours, borders or layout.
+The renderer lambda is the only place that decides how the buttons look, and it re-reads
+the role each frame. Styling is also a presentation concern: `boxButton()` returns a
+`ButtonOption` whose `transform` draws a light border and marks the focused button, so the
+same `Button` works unchanged on every screen.
+
+The root of the component tree is assembled in `buildRoot` from the pieces below:
+
+| Element | FTXUI construct | Role in StackDesk |
+| --- | --- | --- |
+| Sections | `Container::Tab({...}, &ui.section)` | Shows exactly one of the six screens; the section index is the tab selector. |
+| Sidebar | `Container::Vertical`, `Menu`, `Button` | Section list plus Switch role, Help and Quit buttons. |
+| Root split | `Container::Horizontal({sidebar, content})` | Sidebar and main panel side by side, with Left/Right moving between them. |
+| Frame | `Renderer` over `vbox({headerBar, ..., footerBar})` | Header, body and status footer. |
+| Focus chain | `focusSwitch` (`CatchEvent` + `TakeFocus`) | Tab/Shift-Tab walk the controls of a section (search field, list, buttons). |
+| Dialogs | `Modal(main, modal, &flag)` | Form and help overlays driven by `ui.formOpen` and `ui.helpOpen`. |
+| Shortcuts | `CatchEvent(component, handler)` | F1/F2/F10 and Escape handling around the frame and outside the dialogs. |
+
+The six screens are wired into the tab container in `buildContent`:
+
+~~~cpp
+    ui.content = Container::Tab({
+        buildOverview(ui),
+        buildCatalog(ui),
+        buildUsers(ui),
+        buildCirculation(ui),
+        buildReservations(ui),
+        buildReports(ui),
+    }, &ui.section);
+~~~
+
+Two further bindings make the widgets cheap to drive. `Menu(&ui.sections, &ui.section)`
+binds a `std::vector<std::string>` of labels and an `int` selection, so moving in the
+sidebar writes directly to `ui.section`; `Input(&ui.catalogSearch, "placeholder")` binds a
+`std::string`, so typing writes directly to the search text. No copying or getter/setter
+layer sits between the widgets and the desk state.
+
+## Layout, focus and event bubbling
+
+Layout is composed from the same values: the sidebar is fixed with
+`size(WIDTH, EQUAL, kSidebarWidth)`, the main panel expands with `flex`, and the frame is
+a `vbox` of the header bar, a separator, the body and the footer bar. Each screen repeats
+this pattern; the catalog, for example, is a `vbox` holding the search row, a `hbox` of the
+book list and the detail panel, and the action row.
+
+Focus is the part that makes the key bindings work:
+
+- Exactly one component is focused at a time. A container forwards a key event only when
+  it is focused and only to its active child; if that child does not handle the event, the
+  container's own handler runs.
+- `Up`/`Down` move in the current list or menu because the `Menu` and
+  `Container::Vertical` consume the arrow keys, while the root `Container::Horizontal`
+  consumes `Left`/`Right` to switch between the sidebar and the main panel.
+- `Tab`/`Shift+Tab` needed an explicit chain. A `Menu` consumes `Tab` to move its own
+  selection, so the screens wrap lists and action bars in a helper, `focusSwitch`: a
+  `CatchEvent` that turns `Tab` and `TabReverse` into `TakeFocus()` calls on the next and
+  previous control (search field, list, action bar). The sidebar wraps its menu the same
+  way so Tab reaches the switch-role and quit buttons, and the root wraps the frame with
+  another `CatchEvent` for F1/F2/F10 and Escape.
+- `TakeFocus()` moves focus deliberately elsewhere: the sidebar menu focuses the content
+  panel when Enter is pressed on a section, Escape focuses the sidebar again, `openForm`
+  focuses the first input, and form inputs use `InputOption::on_enter` to move to the next
+  field or submit on the last one.
+- `CatchEvent` is the escape hatch. Its handler runs before the wrapped child; returning
+  `true` consumes the event, returning `false` lets it continue to the focused component.
+  The root uses this for F10, which must work even when a dialog owns the keyboard, and
+  for F1/F2/Escape; the Escape branch deliberately returns `false` while a dialog is open
+  so the dialog's own handler can close it.
+
+The explicit focus chain was added only after the interface was driven for real: a list
+that consumes `Tab` for its own selection does not match a key guide that promises to
+"move between controls", and the fix belongs in the presentation layer, not in the
+vendored library.
+
+A `Modal` is built on a `Container::Tab` whose selector is bound to the `bool` flag. When
+the flag is true the dialog is the active child, so it receives keys first, and it is
+drawn on top of the main document with `clear_under`. `buildRoot` nests two of them:
+`withHelp` wraps `withForm`, so the help overlay is one layer above the form dialog, and
+each modal is shown only while its own flag is true. The F1 handler refuses to open help
+while a form is open, so the two overlays are never both active.
+
+## Modal forms and inline errors
+
+Every form uses one component, `buildForm`, with six reusable input slots:
+
+~~~cpp
+Component buildForm(Ui& ui) {
+    Ui* u = &ui;
+    for (int i = 0; i < kMaxFields; ++i) {
+        InputOption option = InputOption::Spacious();
+        option.multiline = false;
+        option.on_enter = [u, i] {
+            if (i + 1 < u->formFields)
+                u->formInputs[static_cast<std::size_t>(i) + 1]->TakeFocus();
+            else
+                submitForm(*u);
+        };
+        ui.formInputs[static_cast<std::size_t>(i)] =
+            Input(&ui.formValues[static_cast<std::size_t>(i)], "", option);
+    }
+    auto submit = Button("Submit", [u] { submitForm(*u); }, boxButton());
+    auto cancel = Button("Cancel", [u] { closeForm(*u); }, boxButton());
+    Components fields;
+    for (int i = 0; i < kMaxFields; ++i) {
+        fields.push_back(Maybe(ui.formInputs[static_cast<std::size_t>(i)],
+                               [u, i] { return u->formOpen && i < u->formFields; }));
+    }
+    fields.push_back(submit);
+    fields.push_back(cancel);
+    ui.formFocus = Container::Vertical(std::move(fields));
+~~~
+
+A form is data: `openForm` stores a title, up to six labels, initial values, a hint and a
+submit callback in `Ui`; `formOpen` shows the modal. `Maybe` hides slots that the current
+form does not use, which is why one component serves borrow, reserve, add book, add user,
+edit book, edit user, topics and set-date dialogs. Enter in a text field advances to the
+next field and submits on the last one, so a whole action can be completed without the
+mouse or Tab. `submitForm` invokes the callback in a `try`/`catch`, storing `error.what()`
+in `ui.formError`; the renderer prints that text in red inside the dialog and the dialog
+stays open. On success the action calls `afterChange`, which saves the snapshot and closes
+the form. No validation is duplicated in the UI: the domain functions remain the single
+source of truth for what is legal.
+
+## The event loop and headless rendering
+
+`runUi` builds the component tree once and then hands it to FTXUI's blocking event loop:
+
+- `ftxui::App::Fullscreen()` creates the owner of the terminal in full-screen mode. (In
+  older FTXUI releases the same concept was called `ScreenInteractive`; the vendored
+  7.0.3 exposes it as `App`, which derives from `Screen`.)
+- `screen.ExitLoopClosure()` is stored in `ui.quit`, so a button or the F10 handler can
+  stop the loop without knowing about the screen object.
+- `screen.Loop(root)` runs until the closure is called, redrawing when state changes and
+  dispatching key events into the component tree.
+
+The same tree can be rendered without a terminal and without the loop. `renderFrame`
+creates a fixed-size `Screen`, draws the root element into it with `Render`, and returns
+the text:
+
+~~~cpp
+std::string renderFrame(Ui& ui, int width, int height) {
+    prepareComponents(ui);
+    Component root = buildRoot(ui);
+    ui.quit = [] {};
+    Screen screen(width, height);
+    Render(screen, root->Render());
+    return screen.ToString();
+}
+~~~
+
+This function is the basis of `--frame` and `--frame-section`, and of the TUI checks in
+`tests/run_tests.cpp`: tests can assert that a section title, the totals panel or the
+sidebar text appears, at a fixed size, with no pseudo-terminal and no timing. It is a
+small amount of code that turns an interactive UI into a deterministic function of the
+state.
+
+## Why the presentation layer stays separate
+
+`tui_app.cpp` contains no domain rule. Every action calls the same `desk.h` functions as
+the line-based menu and then saves through the same `Storage::save` path; borrowing,
+renewal limits, reservation pickup windows and validation all stay in the domain modules.
+The `App` object owns the single `State`, `Storage` and `Policies` whether it runs
+`run()` or `runTui()`.
+
+That separation pays for itself in testing and maintenance:
+
+- The domain tests call the library functions directly and are unaffected by layout
+  changes.
+- The TUI frame checks test the presentation layer without network, timing or keyboard.
+- The CLI fallback keeps the piped end-to-end checks working, and the two front ends
+  cannot drift on the snapshot format.
+- The TUI's compile dependency on FTXUI is confined to one translation unit and one
+  object file, so the domain objects never include the third-party header.
+
+## Where to see it work
+
+- Build and run `make && ./stackdesk`. The header shows the role and desk date; `F1`
+  opens the keyboard guide; `F2` switches role; the footer reports the last action in
+  green on success and red on failure. Open Catalog, choose Borrow and submit an invalid
+  user ID to see the inline red error without the dialog closing.
+- Render a frame without a terminal: `make frame`, or
+  `./stackdesk --frame 120x40 --frame-section reservations` after seeding a database.
+  `--frame-section` accepts `overview`, `catalog`, `users`, `circulation`,
+  `reservations` and `reports`.
+- Run `make test`. The suite includes the headless TUI checks, one of which is printed as
+  `TUI overview frame has the header`.
+- Read the code in this order: the two-line implementation define at the top of
+  `tui_app.cpp`; `prepareComponents`/`buildRoot` for the component tree;
+  `buildCatalog`/`buildForm` for a screen and a dialog; `renderFrame` for headless
+  rendering; `runUi` for the loop. `third_party/ftxui/README.md` records the vendored
+  version and checksum.
+
+## Practice
+
+1. Why must `FTXUI_IMPLEMENTATION` be defined in exactly one translation unit, and what
+   linker error appears when it is defined in two? What error appears when it is defined
+   in none?
+2. Trace a `Tab` key press while the Catalog panel is focused. Which component handles it,
+   why does `F1` still work while a text input is focused, and why does the frame's Escape
+   handler return `false` when a dialog is open?
+3. `renderFrame` builds the components and renders them, but never calls the event loop.
+   Which parts of the component API does that skip, and what kind of bugs — focus order,
+   key handling, quitting — can therefore only be found by running the interactive UI?

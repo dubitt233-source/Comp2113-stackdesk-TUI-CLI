@@ -15,14 +15,21 @@ public:
         bool seed = false;
     };
     App(const Options& options);
-    // Run the menu loop. Returns a process exit status.
+    // Run the line-based menu loop. Returns a process exit status.
     int run();
+    // Run the full-screen FTXUI desk. The caller must ensure a terminal is
+    // available; run() remains the fallback for pipes and scripted tests.
+    int runTui();
+    // Render one TUI frame of a section to a string without touching the
+    // terminal. Used by the tests and by `--frame` as a deterministic check.
+    std::string renderTuiFrame(int width, int height, int section);
 private:
     Storage storage_;
     State state_;
     Policies policies_;
     Role role_;
     bool fixedDate_;
+    std::string database_;
 
     // Menu surfaces.
     bool catalog();

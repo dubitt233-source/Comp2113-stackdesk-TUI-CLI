@@ -1,4 +1,5 @@
 /stackdesk
+/stackdesk.exe
 /build/
 *.db
 *.db.bak
