@@ -23,7 +23,9 @@ App::App(const Options& options)
     if (options.seed && state_.books.empty() && state_.users.empty()) seedDemo();
 }
 
-// Fictional records for the demo. Only used when the database is still empty.
+// Fictional records for the demo, used by --seed on an empty database and by
+// `make demo`. Seven titles and six readers (four students, two faculty) with a
+// few open loans and one waiting queue make every screen non-trivial.
 void App::seedDemo() {
     addBook(state_, "BK101", "Practical C++", "Ana Reed",
             "A hands-on introduction to modern C++ for newcomers.", 2);
@@ -35,20 +37,28 @@ void App::seedDemo() {
             "Greedy, divide and conquer, and dynamic programming patterns.", 2);
     addBook(state_, "BK532", "Database Design", "Nora Bennett",
             "Relational modelling, normal forms and practical SQL.", 1);
+    addBook(state_, "BK645", "Operating Systems", "Ethan Cole",
+            "Processes, scheduling, virtual memory and file systems.", 1);
+    addBook(state_, "BK708", "Software Engineering", "Priya Nair",
+            "Requirements, testing, version control and team delivery.", 2);
     setTopics(state_, "BK101", "c++, programming, beginner");
     setTopics(state_, "BK202", "data structures, algorithms, programming");
     setTopics(state_, "BK314", "computer architecture, systems");
     setTopics(state_, "BK410", "algorithms, problem solving, programming");
     setTopics(state_, "BK532", "databases, sql");
+    setTopics(state_, "BK645", "operating systems, systems, concurrency");
+    setTopics(state_, "BK708", "software engineering, testing, teamwork");
     addUser(state_, "S01", "Alex Chan", "alex@example.invalid", Tier::Student);
     addUser(state_, "S02", "Jamie Ho", "jamie@example.invalid", Tier::Student);
     addUser(state_, "S03", "Morgan Lam", "morgan@example.invalid", Tier::Student);
+    addUser(state_, "S04", "Riley Tsang", "riley@example.invalid", Tier::Student);
     addUser(state_, "F01", "Taylor Lee", "taylor@example.invalid", Tier::Faculty);
-    addUser(state_, "F02", "Riley Wong", "riley@example.invalid", Tier::Faculty);
+    addUser(state_, "F02", "Jordan Wong", "jordan@example.invalid", Tier::Faculty);
     borrowBook(state_, policies_, "BK101", "S01");
     borrowBook(state_, policies_, "BK202", "F01");
     borrowBook(state_, policies_, "BK532", "S02");
-    reserve(state_, "BK532", "S03");
+    borrowBook(state_, policies_, "BK645", "F02");
+    reserve(state_, "BK532", "S04");
     storage_.save(state_);
 }
 
