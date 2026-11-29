@@ -1,0 +1,201 @@
+// Pure C++ test driver. It links the desk library objects and checks the domain
+// rules and the snapshot round-trip without needing any external runtime.
+#include "desk.h"
+#include "storage.h"
+#include <filesystem>
+#include <iostream>
+#include <string>
+#include <vector>
+
+using namespace desk;
+namespace fs = std::filesystem;
+
+namespace {
+int passed = 0;
+int failed = 0;
+
+void check(bool ok, const std::string& what) {
+    if (ok) { ++passed; std::cout << "PASS " << what << '\n'; }
+    else { ++failed; std::cout << "FAIL " << what << '\n'; }
+}
+
+template <class Fn>
+void expectThrow(Fn fn, const std::string& what) {
+    try { fn(); ++failed; std::cout << "FAIL " << what << " (no exception)\n"; }
+    catch (const std::exception&) { ++passed; std::cout << "PASS " << what << '\n'; }
+}
+
+// Build a small desk with two books and two users for the rule tests.
+State sample() {
+    State s;
+    s.day = Date::parse("2026-01-01");
+    addBook(s, "B1", "Title One", "Author A", "An introduction.", 1);
+    addBook(s, "B2", "Title Two", "Author B", "A follow up.", 3);
+    addUser(s, "S1", "Student One", "s1@example.invalid", Tier::Student);
+    addUser(s, "F1", "Faculty One", "f1@example.invalid", Tier::Faculty);
+    return s;
+}
+
+void testDates() {
+    check(Date::parse("2026-01-01").plus(14).str() == "2026-01-15", "date plus 14 days");
+    check(Date::parse("2028-02-28").plus(1).str() == "2028-02-29", "leap day arithmetic");
+    expectThrow([] { Date::parse("2026-02-30"); }, "reject impossible date");
+    check((Date::parse("2026-01-15") - Date::parse("2026-01-01")) == 14, "date difference");
+}
+
+void testPolicy() {
+    Policies p;
+    check(p.get(Tier::Student).days() == 14 && p.get(Tier::Student).maxLoans() == 3
+          && p.get(Tier::Student).maxRenewals() == 1, "student policy 14/3/1");
+    check(p.get(Tier::Faculty).days() == 28 && p.get(Tier::Faculty).maxLoans() == 5
+          && p.get(Tier::Faculty).maxRenewals() == 2, "faculty policy 28/5/2");
+}
+
+void testCatalog() {
+    State s = sample();
+    check(listBooks(s, "title one").size() == 1, "search by title");
+    check(listBooks(s, "author b").size() == 1, "search by author");
+    check(listBooks(s, "introduction").size() == 1, "search by brief text");
+    const BookRow row = bookRow(s, s.books.at("B2"));
+    check(row.available == 3 && row.onLoan == 0 && row.waiting == 0, "book counts on a fresh title");
+    expectThrow([&] { addBook(s, "B1", "Dup", "X", "", 1); }, "reject duplicate book id");
+    editBook(s, "B1", "Renamed", "Author A", "New brief.", 2);
+    check(s.books.at("B1").title == "Renamed" && s.books.at("B1").brief == "New brief."
+          && s.books.at("B1").copies == 2, "edit book keeps brief");
+    setTopics(s, "B1", "c++, testing");
+    check(topicList(s.books.at("B1").topics) == "c++,testing", "topics normalised");
+}
+
+void testBorrowReturn() {
+    State s = sample();
+    Policies rules;
+    borrowBook(s, rules, "B1", "S1");
+    check(s.loans.size() == 1 && s.loans[0].due.str() == "2026-01-15", "student borrow due 14 days");
+    check(bookRow(s, s.books.at("B1")).available == 0, "no copies left after borrow");
+    expectThrow([&] { borrowBook(s, rules, "B1", "S1"); }, "cannot borrow the same title twice");
+    borrowBook(s, rules, "B2", "F1");
+    check(s.loans.back().due.str() == "2026-01-29", "faculty borrow due 28 days");
+    returnBook(s, "B1", "S1");
+    check(bookRow(s, s.books.at("B1")).available == 1, "copy free again after return");
+    expectThrow([&] { returnBook(s, "B1", "S1"); }, "cannot return a closed loan");
+}
+
+void testLoanLimit() {
+    State s = sample();
+    Policies rules;
+    addBook(s, "B3", "Third", "Author C", "", 1);
+    addBook(s, "B4", "Fourth", "Author D", "", 1);
+    borrowBook(s, rules, "B1", "S1");
+    borrowBook(s, rules, "B2", "S1");
+    borrowBook(s, rules, "B3", "S1");
+    expectThrow([&] { borrowBook(s, rules, "B4", "S1"); }, "student capped at three titles");
+}
+
+void testRenewal() {
+    State s = sample();
+    Policies rules;
+    borrowBook(s, rules, "B1", "S1");
+    s.day = Date::parse("2026-01-10");
+    renewLoan(s, rules, "B1", "S1");
+    const Loan& l = s.loans[0];
+    check(l.renewals == 1 && l.issued.str() == "2026-01-10" && l.due.str() == "2026-01-24",
+          "renewal restarts one 14-day term");
+    expectThrow([&] { renewLoan(s, rules, "B1", "S1"); }, "student renewal limit is one");
+}
+
+void testOverdue() {
+    State s = sample();
+    Policies rules;
+    borrowBook(s, rules, "B1", "S1");
+    s.day = Date::parse("2026-01-20"); // past the 2026-01-15 due date
+    expectThrow([&] { borrowBook(s, rules, "B2", "S1"); }, "overdue blocks a new borrow");
+    expectThrow([&] { renewLoan(s, rules, "B1", "S1"); }, "overdue blocks a renewal");
+    // Another user is unaffected by this user's overdue loan.
+    borrowBook(s, rules, "B2", "F1");
+    check(true, "one user's overdue never blocks another user");
+}
+
+void testReservations() {
+    State s = sample();
+    Policies rules;
+    borrowBook(s, rules, "B1", "F1");   // B1 has one copy, now out
+    reserve(s, "B1", "S1");
+    check(queueOf(s, "B1").size() == 1, "queue entry added when no copy is free");
+    expectThrow([&] { reserve(s, "B1", "S1"); }, "no duplicate queue entry");
+    returnBook(s, "B1", "F1");
+    const std::vector<HoldRow> queue = queueOf(s, "B1");
+    check(queue.size() == 1 && queue[0].ready, "returned copy is offered to the queue head");
+    // The offer expires after three days and moves to the next waiting user.
+    addUser(s, "S2", "Student Two", "s2@example.invalid", Tier::Student);
+    reserve(s, "B1", "S2");
+    s.day = Date::parse("2026-01-04");
+    const int expired = advanceDay(s, s.day);
+    check(expired == 1 && queueOf(s, "B1").size() == 1 && queueOf(s, "B1")[0].user == "S2"
+          && queueOf(s, "B1")[0].ready, "expired offer moves to the next waiting user");
+}
+
+void testStorage(const fs::path& folder) {
+    const fs::path db = folder / "roundtrip.db";
+    {
+        Storage storage(db);
+        State s = storage.load(Date::parse("2026-01-01"));
+        addBook(s, "B1", "Stored", "Author", "Kept brief.", 2);
+        addUser(s, "S1", "Reader", "r@example.invalid", Tier::Student);
+        Policies rules;
+        borrowBook(s, rules, "B1", "S1");
+        storage.save(s);
+    }
+    {
+        Storage storage(db);
+        const State s = storage.load(Date::parse("2026-01-01"));
+        check(s.books.count("B1") == 1 && s.books.at("B1").brief == "Kept brief.", "brief round-trips");
+        check(s.users.count("S1") == 1 && s.users.at("S1").tier == Tier::Student, "user round-trips");
+        check(s.loans.size() == 1 && s.loans[0].user == "S1", "loan round-trips");
+        check(s.users.at("S1").name == "Reader", "user name round-trips");
+    }
+}
+
+void testReports() {
+    State s = sample();
+    Policies rules;
+    borrowBook(s, rules, "B1", "S1");
+    const std::string user = userCsv(s, "S1");
+    check(user.find("book_id,user_id,tier") != std::string::npos, "user report has a header");
+    check(user.find("\"B1\",\"S1\",STUDENT") != std::string::npos, "user report lists the loan");
+    const std::string all = allUsersCsv(s);
+    check(all.find("B1") != std::string::npos, "all-users report lists the loan");
+    const std::string inventory = inventoryCsv(s);
+    check(inventory.find("book_id,title,author") != std::string::npos, "inventory report header");
+    check(inventory.find("B2") != std::string::npos, "inventory lists a title");
+}
+
+void testCsvEscaping() {
+    const std::string out = inventoryCsv(sample());
+    check(out.find("\"Title One\"") != std::string::npos, "csv quotes text fields");
+}
+}
+
+int main() {
+    fs::path folder = fs::temp_directory_path() / "stackdesk-tests";
+    std::error_code ignored;
+    fs::remove_all(folder, ignored);
+    fs::create_directories(folder);
+
+    std::cout << "StackDesk test suite\n";
+    std::cout << "--------------------\n";
+    testDates();
+    testPolicy();
+    testCatalog();
+    testBorrowReturn();
+    testLoanLimit();
+    testRenewal();
+    testOverdue();
+    testReservations();
+    testStorage(folder);
+    testReports();
+    testCsvEscaping();
+
+    fs::remove_all(folder, ignored);
+    std::cout << "--------------------\n" << passed << " passed, " << failed << " failed\n";
+    return failed == 0 ? 0 : 1;
+}

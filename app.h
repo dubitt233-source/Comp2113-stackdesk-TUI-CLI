@@ -1,0 +1,54 @@
+#ifndef DESK_APP_H
+#define DESK_APP_H
+#include "desk.h"
+#include "storage.h"
+#include <string>
+namespace desk {
+// Interactive terminal desk. Owns the loaded state and the current role, and
+// persists after every successful change.
+class App {
+public:
+    struct Options {
+        std::string database = "stackdesk.db";
+        bool hasDate = false;
+        Date day;
+        bool seed = false;
+    };
+    App(const Options& options);
+    // Run the menu loop. Returns a process exit status.
+    int run();
+private:
+    Storage storage_;
+    State state_;
+    Policies policies_;
+    Role role_;
+    bool fixedDate_;
+
+    // Menu surfaces.
+    bool catalog();
+    bool users();
+    bool circulation();
+    bool reservations();
+    bool reports();
+
+    // Mutating actions. Each edits a draft, saves it, then adopts it on success.
+    void borrowAction();
+    void returnAction();
+    void renewAction();
+    void reserveAction();
+    void addBookAction();
+    void editBookAction();
+    void topicsAction();
+    void addUserAction();
+    void editUserAction();
+    void setDateAction();
+
+    void switchRole();
+    void drawHeader(const std::string& title) const;
+    bool isAdmin() const { return role_ == Role::Admin; }
+    bool chooseMode();
+    // Fill a brand-new database with fictional records for a demo.
+    void seedDemo();
+};
+}
+#endif

@@ -1,0 +1,7 @@
+/stackdesk
+/build/
+*.db
+*.db.bak
+*.db.lock/
+*.csv
+*.csv.export/

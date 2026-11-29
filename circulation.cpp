@@ -1,0 +1,117 @@
+#include "desk.h"
+#include <algorithm>
+namespace desk {
+namespace {
+bool hasOverdue(const State& s, const std::string& user) {
+    // Only this user's own open loans matter; another user's overdue never blocks.
+    for (const Loan& l : s.loans)
+        if (!l.closed && l.user == user && l.due < s.day) return true;
+    return false;
+}
+std::string statusOf(const State& s, const Loan& l) {
+    if (l.closed) return "Returned " + l.returned.str();
+    if (l.due < s.day) return "Overdue";
+    if (l.due == s.day) return "Due today";
+    return "On loan";
+}
+LoanRow loanRow(const State& s, const Loan& l) {
+    LoanRow row;
+    row.book = l.book;
+    row.user = l.user;
+    row.tier = l.tier;
+    row.issued = l.issued;
+    row.due = l.due;
+    row.renewals = l.renewals;
+    row.closed = l.closed;
+    row.returned = l.returned;
+    row.daysLate = l.closed ? 0 : std::max(0, s.day - l.due);
+    row.status = statusOf(s, l);
+    return row;
+}
+}
+void borrowBook(State& s, const Policies& rules, const std::string& bookId,
+                const std::string& userId) {
+    Book& b = bookById(s, bookId);
+    const User& u = userById(s, userId);
+    auto current = std::find_if(s.loans.begin(), s.loans.end(), [&](const Loan& l){
+        return !l.closed && l.book == b.id && l.user == u.id;
+    });
+    require(current == s.loans.end(), "user already has this title");
+    require(!hasOverdue(s, u.id), "return overdue loans first");
+    const LoanPolicy& p = rules.get(u.tier);
+    auto count = std::count_if(s.loans.begin(), s.loans.end(),
+                               [&](const Loan& l){return !l.closed && l.user == u.id;});
+    require(count < p.maxLoans(), "user loan limit reached");
+    auto hold = std::find_if(b.holds.begin(), b.holds.end(), [&](const Hold& h){return h.user == u.id;});
+    if (hold == b.holds.end()) {
+        require(available(s, b) > 0, "no copy available; join the waiting queue instead");
+    } else {
+        require(hold->ready, "user is still waiting in the queue");
+        b.holds.erase(hold);
+    }
+    const Date due = s.day.plus(p.days());
+    s.loans.push_back(Loan{b.id, u.id, u.tier, s.day, due, 0, false, Date()});
+}
+
+void returnBook(State& s, const std::string& bookId, const std::string& userId) {
+    Book& b = bookById(s, bookId);
+    userById(s, userId);
+    auto current = std::find_if(s.loans.begin(), s.loans.end(), [&](const Loan& l){
+        return !l.closed && l.book == b.id && l.user == userId;
+    });
+    require(current != s.loans.end(), "no open loan for this book and user");
+    current->closed = true;
+    current->returned = s.day;
+    // Move the closed loan to the end so return order stays in the snapshot.
+    Loan done = *current;
+    s.loans.erase(current);
+    s.loans.push_back(std::move(done));
+    offerCopies(b, activeCopies(s, b.id), s.day);
+}
+
+void renewLoan(State& s, const Policies& rules, const std::string& bookId,
+               const std::string& userId) {
+    Book& b = bookById(s, bookId);
+    userById(s, userId);
+    auto current = std::find_if(s.loans.begin(), s.loans.end(), [&](const Loan& l){
+        return !l.closed && l.book == b.id && l.user == userId;
+    });
+    require(current != s.loans.end(), "no open loan for this book and user");
+    require(!hasOverdue(s, userId), "return overdue loans first");
+    require(b.holds.empty(), "another user has reserved this title");
+    const LoanPolicy& p = rules.get(current->tier);
+    require(current->renewals < p.maxRenewals(), "renewal limit reached");
+    ++current->renewals;
+    // A renewal restarts one full term from the desk date. The span stays fixed
+    // to the tier (14 student / 28 faculty), regardless of renewal count.
+    current->issued = s.day;
+    current->due = s.day.plus(p.days());
+}
+
+std::vector<LoanRow> userHistory(const State& s, const std::string& userId) {
+    require(s.users.count(userId), "unknown user " + userId);
+    std::vector<LoanRow> rows;
+    for (const Loan& l : s.loans)
+        if (l.user == userId) rows.push_back(loanRow(s, l));
+    // Newest activity first: open loans, then most recently returned.
+    std::sort(rows.begin(), rows.end(), [](const LoanRow& a, const LoanRow& b) {
+        const bool aClosed = a.closed, bClosed = b.closed;
+        if (aClosed != bClosed) return !aClosed;
+        if (aClosed) return b.returned < a.returned;
+        return a.due < b.due;
+    });
+    return rows;
+}
+
+std::vector<LoanRow> allLoans(const State& s) {
+    std::vector<LoanRow> rows;
+    for (const Loan& l : s.loans) rows.push_back(loanRow(s, l));
+    std::sort(rows.begin(), rows.end(), [](const LoanRow& a, const LoanRow& b) {
+        const bool aClosed = a.closed, bClosed = b.closed;
+        if (aClosed != bClosed) return !aClosed;
+        if (aClosed) return b.returned < a.returned;
+        return a.due < b.due;
+    });
+    return rows;
+}
+}
