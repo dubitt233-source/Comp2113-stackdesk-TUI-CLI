@@ -126,6 +126,7 @@ struct Ui {
 
     LoanFilter loanFilter = LoanFilter::Active;
     std::string circulationSearch;
+    int recordSearchCursor = 0;  // cursor position inside the record search box
     bool overdueOpen = true;
     bool onLoanOpen = true;
     int loanGroup = 0;  // last focused Active group: 0 overdue, 1 on loan
@@ -1674,7 +1675,7 @@ Component buildCatalog(Ui& ui) {
         const BookRow* book = selectedCatalogBook(*u);
         return vbox({
                    hbox({text("Search  "), u->bookSearchInput->Render() | flex,
-                         text(" (Shift + Up)") | dim}),
+                         text(" (Shift + Up)") | color(Color::Yellow)}),
                    separator(),
                    hbox({u->bookMenu->Render() | border | size(WIDTH, EQUAL, kListWidth),
                          catalogDetail(*u, book) | border | flex}) | flex,
@@ -1776,7 +1777,7 @@ Component buildUsers(Ui& ui) {
             std::to_string(pastCount);
         return vbox({
                    hbox({text("Search  "), u->userSearchInput->Render() | flex,
-                         text(" (Shift + Up)") | dim}),
+                         text(" (Shift + Up)") | color(Color::Yellow)}),
                    separator(),
                    hbox({u->userMenu->Render() | border | size(WIDTH, EQUAL, kListWidth),
                          userDetail(*u, user) | border | flex}) | flex,
@@ -1810,6 +1811,7 @@ Component buildCirculation(Ui& ui) {
     // The three filter buttons and the record search share the top row.
     InputOption searchOption = InputOption::Default();
     searchOption.multiline = false;
+    searchOption.cursor_position = &ui.recordSearchCursor;
     searchOption.on_change = [u] {
         u->overdueSelected = 0;
         u->onLoanSelected = 0;
@@ -1953,41 +1955,63 @@ Component buildCirculation(Ui& ui) {
             return u->recentRows.empty() ? nullptr : u->recentMenu;
         return u->returnedRows.empty() ? nullptr : u->returnedMenu;
     };
-    // A linear focus walk through the three filter buttons followed by the
-    // visible action buttons. Left from the first stop returns to the sidebar.
+    // A linear focus walk: Active -> Recent -> Returned -> search box ->
+    // Borrow -> Return -> Renew -> Active, and Left from Active returns to the
+    // sidebar. Inside the search box the arrows move the text cursor first and
+    // step to the neighbouring stop only at the text edges.
     auto navigation = CatchEvent(
         focus,
         [u, activeTab, recentTab, returnedTab, borrow, giveBackButton,
          renewButton, setDateButton, firstRecord,
          lastRecord](Event event) {
-            // While the search box is focused, the arrow keys edit the text.
-            if (u->recordSearchInput->Focused() &&
-                (event == Event::ArrowLeft || event == Event::ArrowRight)) {
-                return false;
-            }
-            std::vector<Component> stops{activeTab, recentTab, returnedTab, borrow};
-            if (u->loanFilter != LoanFilter::Returned) {
-                stops.push_back(giveBackButton);
-                stops.push_back(renewButton);
-            }
-            if (u->role == Role::Admin) stops.push_back(setDateButton);
-            int current = -1;
-            for (std::size_t i = 0; i < stops.size(); ++i) {
-                if (stops[i]->Focused()) {
-                    current = static_cast<int>(i);
-                    break;
-                }
-            }
+            const auto focusSearch = [u] {
+                u->recordSearchCursor =
+                    static_cast<int>(u->circulationSearch.size());
+                u->recordSearchInput->TakeFocus();
+            };
             if (event == Event::ArrowRight || event == Event::ArrowLeft) {
+                const bool forward = event == Event::ArrowRight;
+                if (u->recordSearchInput->Focused()) {
+                    const int length =
+                        static_cast<int>(u->circulationSearch.size());
+                    if (forward) {
+                        if (u->recordSearchCursor < length) return false;
+                        borrow->TakeFocus();
+                    } else {
+                        if (u->recordSearchCursor > 0) return false;
+                        returnedTab->TakeFocus();
+                    }
+                    return true;
+                }
+                std::vector<Component> stops{activeTab, recentTab, returnedTab,
+                                             borrow};
+                if (u->loanFilter != LoanFilter::Returned) {
+                    stops.push_back(giveBackButton);
+                    stops.push_back(renewButton);
+                }
+                if (u->role == Role::Admin) stops.push_back(setDateButton);
+                int current = -1;
+                for (std::size_t i = 0; i < stops.size(); ++i) {
+                    if (stops[i]->Focused()) {
+                        current = static_cast<int>(i);
+                        break;
+                    }
+                }
                 if (current < 0) {
                     // In the records or on a group title: start from the filters.
                     stops.front()->TakeFocus();
                     return true;
                 }
-                if (event == Event::ArrowRight) {
+                if (forward) {
+                    if (current == 2) {  // Returned -> search box
+                        focusSearch();
+                        return true;
+                    }
                     const std::size_t next =
                         (static_cast<std::size_t>(current) + 1) % stops.size();
                     stops[next]->TakeFocus();
+                } else if (current == 3) {  // Borrow -> search box
+                    focusSearch();
                 } else if (current == 0) {
                     if (u->sidebarMenu) u->sidebarMenu->TakeFocus();
                 } else {
@@ -2006,7 +2030,7 @@ Component buildCirculation(Ui& ui) {
             }
             if (event == Event::ArrowUp && onActions) {
                 if (Component target = lastRecord()) target->TakeFocus();
-                else stops.front()->TakeFocus();
+                else activeTab->TakeFocus();
                 return true;
             }
             return false;
@@ -2030,7 +2054,7 @@ Component buildCirculation(Ui& ui) {
             activeTab->Render(), text(" "), recentTab->Render(), text(" "),
             returnedTab->Render(),
             text("   Search "), u->recordSearchInput->Render() | flex,
-            text(" (Shift + Up)") | dim,
+            text(" (Shift + Up)") | color(Color::Yellow),
         }));
         body.push_back(hbox({
             text("Active " + std::to_string(activeCount)) | bold,
@@ -2128,7 +2152,7 @@ Component buildReservations(Ui& ui) {
         Elements body;
         body.push_back(hbox({text("Search  "),
                              u->holdSearchInput->Render() | flex,
-                             text(" (Shift + Up)") | dim}));
+                             text(" (Shift + Up)") | color(Color::Yellow)}));
         body.push_back(separator());
         body.push_back(hbox({u->holdMenu->Render() | border |
                                  size(WIDTH, EQUAL, kListWidth),
@@ -2461,6 +2485,9 @@ Component buildRoot(Ui& ui) {
             else if (u->section == 3) search = u->recordSearchInput;
             else if (u->section == 4) search = u->holdSearchInput;
             if (search) {
+                if (u->section == 3)
+                    u->recordSearchCursor =
+                        static_cast<int>(u->circulationSearch.size());
                 search->TakeFocus();
                 return true;
             }

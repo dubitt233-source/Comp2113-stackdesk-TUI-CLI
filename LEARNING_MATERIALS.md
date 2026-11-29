@@ -386,15 +386,16 @@ disappear without any special-case event code.
 
 The register's arrow navigation is one more `CatchEvent`, this time wrapping the focus
 container rather than a child. Its handler sees the key before the widgets and builds the
-current list of stops: the three filter buttons followed by the visible action buttons
+current list of stops: the three filter buttons, then the visible action buttons
 (Return/Renew drop out in the Returned view, and Set desk date only exists in Admin mode).
-`Left`/`Right` move to the previous/next stop with `TakeFocus()`, wrapping after the last
-one and leaving to the sidebar from the first; `Up`/`Down` focus the first or last record
-menu after setting its selected index. Returning `false` for everything else leaves `Tab`
-and the normal `Menu` arrow handling untouched, which is why the behaviours compose without
-special cases inside the widgets. The same handler returns `false` for `Left`/`Right` when
-the record search box is focused, so those keys keep editing the text instead of walking
-the buttons.
+The search box sits between Returned and Borrow in that cycle. `Left`/`Right` move to the
+previous/next stop with `TakeFocus()`, wrapping after the last one and leaving to the
+sidebar from the first. While the search box itself is focused the handler returns `false`
+so the `Input` keeps editing the text; only when the cursor is at position 0 or at the end
+of the text does it move to `Returned` or `Borrow`. `Up`/`Down` focus the first or last
+record menu after setting its selected index. Returning `false` for everything else leaves
+`Tab` and the normal `Menu` arrow handling untouched, which is why the behaviours compose
+without special cases inside the widgets.
 
 The record search is a plain `Input` in the same `Container::Horizontal` as the filter
 buttons, so `Tab` reaches it after `Returned`. `refreshLoans` reads the search text and

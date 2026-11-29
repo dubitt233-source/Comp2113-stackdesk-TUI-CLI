@@ -204,8 +204,9 @@ and User fields of the Borrow dialog (typing narrows the suggestions, `Up`/`Down
 the highlight and `Enter` takes the record); the same dialog opened from the Users screen
 `Borrow book` button; the reader-first Return/Renew dialogs with their open-loan note; the
 loan-action popup opened by `Enter` on an Active/Recent row; the Circulation arrow
-navigation (a linear `Active`→`Recent`→`Returned`→`Borrow`→`Return`→`Renew` walk, with
-`Left` reversing out to the section menu and `Up`/`Down` stepping into the records); the
+navigation (a linear `Active`→`Recent`→`Returned`→search box→`Borrow`→`Return`→`Renew`
+walk, with `Left` reversing out to the section menu, `Left`/`Right` stepping out of the
+search box at its text edges, and `Up`/`Down` stepping into the records); the
 record search box filtering the current tab by book title, book id and reader name; the
 Shift+Up shortcut focusing the search box on each list page; Shift+Left returning to the
 section menu from each page, including while the cursor is inside a search box; the

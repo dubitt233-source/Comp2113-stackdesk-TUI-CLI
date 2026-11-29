@@ -179,6 +179,9 @@ a main panel, and a status footer showing the result of the last action.
 | F2              | Switch between User and Admin mode.                                                                                        |
 | F10             | Quit.                                                                                                                      |
 
+The Catalog, Users, Circulation and Reservations search rows end with an amber
+`(Shift + Up)` hint, and the sidebar shows `(Shift+Left: menu)` under `Quit (F10)`.
+
 Forms — add book, add user, edit book, edit user, edit topics, set desk date, borrow,
 return, renew, join the waiting queue and cancel a reservation — open as modal dialogs
 with labelled text fields and Submit/Cancel buttons. Invalid input is reported inline in
@@ -228,13 +231,14 @@ needs `Borrow` (the loans are already closed), so it hides the bottom `Return` a
 buttons.
 
 The Circulation panel is walked with `Left`/`Right`: `Active` → `Recent` → `Returned` →
-`Borrow` → `Return` → `Renew` (then `Set desk date` in Admin mode), wrapping back to
-`Active` after the last button. `Left` reverses the walk and, from `Active`, returns to the
-section menu. `Up`/`Down` step from the filter row or the action row into the loan records
-(first row from the top, last row from the bottom). The record search box at the right of
-the filter row is reached with `Tab`; while it is focused the arrow keys edit the text, and
-typing narrows the records of the current tab by book or reader id/name. Clearing the box
-restores the full record list.
+the record search box → `Borrow` → `Return` → `Renew` (then `Set desk date` in Admin
+mode) → `Active`. `Left` reverses the walk; from `Active` it returns to the section menu.
+Inside the search box the arrows move the text cursor first: at the start, `Left` goes on
+to `Returned`, and at the end, `Right` goes on to `Borrow`. `Up`/`Down` step from the
+filter row or the action row into the loan records (first row from the top, last row from
+the bottom). The search box can also be reached with `Tab` or `Shift+Up`; typing narrows
+the records of the current tab by book or reader id/name, and clearing it restores the
+list.
 
 ## How the code meets the technical requirements
 
