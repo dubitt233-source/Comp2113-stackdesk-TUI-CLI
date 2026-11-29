@@ -190,11 +190,12 @@ takes the highlighted record and moves to the next field. The Catalog and Circul
 `Borrow` buttons and the Users screen `Borrow book` button all open the Borrow dialog,
 with the currently selected record already filled in.
 
-Inside any dialog, `Left`/`Right` walk a closed loop of cursor stops:
+Inside any dialog, `Left`/`Right` move the text cursor one letter at a time as usual. When
+the cursor is already at the first letter, `Left` steps back to the previous part of the
+cycle; when it is at the last position, `Right` steps on. The cycle is
 `Submit` → `Cancel` → first field start → first field end → second field start → second
-field end → … → `Submit`, and `Left` goes the other way round. On a field with text,
-`Right` at its start jumps to the end of its text and `Right` at the end moves to the next
-field's start; an empty field counts as a single stop. `Tab` still steps forward as before.
+field end → … → `Submit`, and `Left` reverses it. An empty field counts as a single stop;
+`Tab` still steps forward as before.
 
 Return and Renew ask for the **reader first** and then the book: once a reader is entered,
 the dialog prints that reader's open loans under the fields (or says there are none), so

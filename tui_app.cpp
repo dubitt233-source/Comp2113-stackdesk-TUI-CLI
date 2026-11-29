@@ -2100,9 +2100,9 @@ Component buildForm(Ui& ui) {
     fields.push_back(submit);
     fields.push_back(cancel);
     ui.formFocus = Container::Vertical(std::move(fields));
-    // Left/Right walk a cyclic list of cursor stops:
-    //   Submit -> Cancel -> field0 start -> field0 end -> field1 start ->
-    //   field1 end -> ... -> Submit (and the reverse for Left).
+    // Left/Right move the text cursor as usual inside a field. When the cursor
+    // is already at the first or last position, the key advances a closed cycle
+    // instead: Submit -> Cancel -> field0 start -> ... -> fieldN end -> Submit.
     auto navigation = CatchEvent(ui.formFocus, [u](Event event) {
         if (event != Event::ArrowLeft && event != Event::ArrowRight) return false;
         const bool forward = event == Event::ArrowRight;
@@ -2125,17 +2125,15 @@ Component buildForm(Ui& ui) {
             const int length = lastCursor(field);
             const int cursor = u->formCursor[static_cast<std::size_t>(field)];
             if (forward) {
-                if (length > 0 && cursor < length) {
-                    u->formCursor[static_cast<std::size_t>(field)] = length;
-                } else if (field + 1 < u->formFields) {
+                if (cursor < length) return false;  // let the Input move one letter
+                if (field + 1 < u->formFields) {
                     focusField(field + 1, 0);
                 } else if (u->formSubmitButton) {
                     u->formSubmitButton->TakeFocus();
                 }
             } else {
-                if (length > 0 && cursor > 0) {
-                    u->formCursor[static_cast<std::size_t>(field)] = 0;
-                } else if (field > 0) {
+                if (cursor > 0) return false;  // let the Input move one letter
+                if (field > 0) {
                     focusField(field - 1, lastCursor(field - 1));
                 } else if (u->formCancelButton) {
                     u->formCancelButton->TakeFocus();

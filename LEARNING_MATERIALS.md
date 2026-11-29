@@ -414,12 +414,13 @@ no action logic is duplicated between the two entry points.
 The same `InputOption::cursor_position` pointer that lets the suggestion code place the
 cursor after a chosen record is also what makes dialog arrow navigation possible.
 `buildForm` wraps its vertical container in a `CatchEvent` that defines one cyclic list of
-cursor stops: `Submit`, `Cancel`, then for each field its start and its end. `Right` and
-`Left` move one stop forward or backward (wrapping at the ends), setting the target field's
-cursor to 0 or its length before calling `TakeFocus()`. An empty field contributes a single
-stop, and typing after a stop lands where the stop says it should. `Up`/`Down`, `Enter`,
-`Tab` and the picker's suggestion handling are left to the widgets, so only the two
-horizontal arrows are repurposed.
+parts: `Submit`, `Cancel`, then for each field its start and its end. While the cursor is
+inside a field the handler returns `false`, so the `Input` keeps moving one letter at a
+time; only when the cursor is already at position 0 (`Left`) or at the content length
+(`Right`) does it move to the neighbouring part, setting the target field's cursor to 0 or
+its length before calling `TakeFocus()`. An empty field contributes a single stop.
+`Up`/`Down`, `Enter`, `Tab` and the picker's suggestion handling are left to the widgets,
+so only the two horizontal arrows are repurposed.
 
 The wrapper in the snippet above is created for every slot at start-up, and the
 `PickerKind` test happens when the event arrives. That detail matters: checking the kind

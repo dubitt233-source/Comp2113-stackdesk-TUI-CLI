@@ -200,10 +200,10 @@ record search box filtering the current tab by book title, book id and reader na
 final-check box for borrow, return, renew, join-the-queue and cancel-reservation (with
 Confirm applying the action and Cancel returning to the form); the record-action popup
 opened by `Enter` on Catalog, Users, Reservations and Circulation rows, including the
-page-specific actions and the popup's own Left/Right navigation; the cyclic dialog arrow
-walk (`Submit` → `Cancel` → first field start → first field end → second field start →
-second field end → `Submit`, with Left reversing it, and typing after each stop landing in
-the expected place); an
+page-specific actions and the popup's own Left/Right navigation; the dialog arrow
+walk (arrows move the text cursor normally and advance the cycle
+`Submit` → `Cancel` → first field start/end → second field start/end → `Submit` at the
+first or last position, with Left reversing it and typing landing where expected); an
 admin add-book through the overview form; an all-users CSV export from the Reports
 screen; and the piped fallback to the line-based menu. The
 harness is not part of the repository because the submission is C++ and a `Makefile` only;

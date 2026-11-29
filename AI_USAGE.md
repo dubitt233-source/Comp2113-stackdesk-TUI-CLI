@@ -63,9 +63,9 @@ Tools used:
     labels (Borrow/Reserve/Edit, Borrow/Return/Renew/Edit, Return/Renew, Join/Cancel) that
     reuse the same dialogs as the buttons below each list.
 15. **Cyclic arrow navigation in dialogs.** Treating `Submit`, `Cancel` and each field's
-    start/end as cursor stops in one closed loop (`Submit` → `Cancel` → field starts and
-    ends → `Submit`), so `Left`/`Right` cycle through the dialog while typing and `Tab`
-    keep working.
+    start/end as parts of one closed cycle: `Left`/`Right` move the text cursor normally,
+    and at the first or last position they advance to the neighbouring part of the cycle
+    (`Submit` → `Cancel` → field starts and ends → `Submit`).
 
 ## Critical reflection on verification
 
@@ -185,3 +185,5 @@ pass and the build stays warning-free under `-Wall -Wextra -Wpedantic` with
   previous box at its last letter, and Right at the last letter go on to Submit."
 - "Make the whole dialog a closed loop: Submit -> Cancel -> first box start -> first box
   end -> second box start -> second box end -> Submit, with Left reversing the loop."
+- "Keep the arrows moving the text cursor inside the boxes; only when it reaches the first
+  or last letter should they move to the next part of that cycle."
