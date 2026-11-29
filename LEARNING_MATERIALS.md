@@ -403,6 +403,14 @@ action is captured at submit time, which lets the confirmation compute dates suc
 policy's loan period without duplicating any domain rules — and if the action throws, the
 message is written back into the still-open form.
 
+The record-action popup generalises the Circulation Return/Renew box to every list page.
+`openRecordAction` takes a title, detail lines and up to four `(label, callback)` pairs;
+`buildRecordAction` creates four fixed `Button` slots, wraps the unused ones in a false
+`Maybe`, and handles `Left`/`Right`/`Tab` itself so the hidden slots are skipped. Each page
+supplies only its own labels (`openBookActions`, `openUserActions`, `openHoldActions`,
+`openLoanAction`) and the callbacks open exactly the same dialogs as the bottom buttons, so
+no action logic is duplicated between the two entry points.
+
 The wrapper in the snippet above is created for every slot at start-up, and the
 `PickerKind` test happens when the event arrives. That detail matters: checking the kind
 while `buildForm` runs would always see `None`, because dialogs are opened later, so the

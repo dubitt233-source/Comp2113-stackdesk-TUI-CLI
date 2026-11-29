@@ -192,15 +192,17 @@ struct Ui {
     std::vector<std::string> confirmLines;
     std::function<void()> confirmAction;
 
-    // Small "Return or Renew?" popup opened by Enter on an Active/Recent row.
-    bool loanActionOpen = false;
-    std::string loanActionBook;
-    std::string loanActionUser;
-    std::string loanActionTitle;
-    std::string loanActionDetail;
-    Component loanActionFocus;
-    Component loanActionView;
-    Component loanActionFirst;
+    // Small per-record action popup opened by Enter on a list row. Up to four
+    // actions are stored with their labels; the popup renders the visible ones.
+    bool recordActionOpen = false;
+    std::string recordActionTitle;
+    std::vector<std::string> recordActionDetail;
+    std::array<std::string, 4> recordActionLabels;
+    std::array<std::function<void()>, 4> recordActionCallbacks;
+    int recordActionCount = 0;
+    std::array<Component, 4> recordActionButtons;
+    Component recordActionView;
+    Component recordActionFirst;
 
     std::function<void()> quit;
 };
@@ -825,60 +827,115 @@ void openCancelHoldForm(Ui& ui, const std::string& book) {
              {PickerKind::Books, PickerKind::Users});
 }
 
-// --- Return/Renew popup ---------------------------------------------------
-// Enter on an Active/Recent row opens this small dialog with the two actions
-// that make sense for an open loan, already filled in for that loan.
-void closeLoanAction(Ui& ui) { ui.loanActionOpen = false; }
+// --- per-record action popup ---------------------------------------------
+// Enter on a list row opens this small dialog with the actions that make sense
+// for that record; each page supplies its own title, details and callbacks.
+void closeRecordAction(Ui& ui) { ui.recordActionOpen = false; }
+
+void openRecordAction(Ui& ui, std::string title, std::vector<std::string> detail,
+                      std::vector<std::pair<std::string, std::function<void()>>> actions) {
+    ui.recordActionTitle = std::move(title);
+    ui.recordActionDetail = std::move(detail);
+    const int count = std::min(static_cast<int>(actions.size()), 4);
+    ui.recordActionCount = count;
+    for (int i = 0; i < count; ++i) {
+        ui.recordActionLabels[static_cast<std::size_t>(i)] = actions[static_cast<std::size_t>(i)].first;
+        ui.recordActionCallbacks[static_cast<std::size_t>(i)] = actions[static_cast<std::size_t>(i)].second;
+    }
+    for (int i = count; i < 4; ++i) {
+        ui.recordActionLabels[static_cast<std::size_t>(i)].clear();
+        ui.recordActionCallbacks[static_cast<std::size_t>(i)] = nullptr;
+    }
+    ui.recordActionOpen = true;
+    if (ui.recordActionFirst) ui.recordActionFirst->TakeFocus();
+}
 
 void openLoanAction(Ui& ui, const LoanRow* loan) {
     if (loan == nullptr) return;
-    ui.loanActionBook = loan->book;
-    ui.loanActionUser = loan->user;
-    ui.loanActionTitle = bookTitleOf(ui, loan->book);
-    ui.loanActionDetail =
-        readerNameOf(ui, loan->user) + " (" + tierName(loan->tier) + ")   borrowed " +
-        loan->issued.str() + "   due " + loan->due.str() + "   " +
-        loanStatusText(ui, *loan);
-    ui.loanActionOpen = true;
-    if (ui.loanActionFirst) ui.loanActionFirst->TakeFocus();
+    Ui* u = &ui;
+    const std::string book = loan->book;
+    const std::string user = loan->user;
+    openRecordAction(ui, bookTitleOf(ui, book),
+                     {readerNameOf(ui, user) + " (" + tierName(loan->tier) + ")",
+                      "borrowed " + loan->issued.str() + "   due " + loan->due.str() +
+                          "   " + loanStatusText(ui, *loan)},
+                     {{"Return", [u, book, user] { openReturnForm(*u, book, user); }},
+                      {"Renew", [u, book, user] { openRenewForm(*u, book, user); }}});
 }
 
 // Defined with the other drawing helpers further down; the popup needs it here.
 ButtonOption boxButton();
 
-Component buildLoanAction(Ui& ui) {
+Component buildRecordAction(Ui& ui) {
     Ui* u = &ui;
-    auto giveBack = Button("Return", [u] {
-        const std::string book = u->loanActionBook;
-        const std::string user = u->loanActionUser;
-        closeLoanAction(*u);
-        openReturnForm(*u, book, user);
-    }, boxButton());
-    auto renew = Button("Renew", [u] {
-        const std::string book = u->loanActionBook;
-        const std::string user = u->loanActionUser;
-        closeLoanAction(*u);
-        openRenewForm(*u, book, user);
-    }, boxButton());
-    auto cancel = Button("Cancel", [u] { closeLoanAction(*u); }, boxButton());
-    ui.loanActionFirst = giveBack;
-    auto focus = Container::Horizontal({giveBack, renew, cancel});
-    ui.loanActionFocus = focus;
-    auto view = Renderer(focus, [u, giveBack, renew, cancel] {
+    for (int i = 0; i < 4; ++i) {
+        const std::size_t slot = static_cast<std::size_t>(i);
+        u->recordActionButtons[slot] =
+            Button(&u->recordActionLabels[slot], [u, slot] {
+                std::function<void()> action = u->recordActionCallbacks[slot];
+                closeRecordAction(*u);
+                if (action) action();
+            }, boxButton());
+        if (i == 0) u->recordActionFirst = u->recordActionButtons[slot];
+    }
+    auto cancel = Button("Cancel", [u] { closeRecordAction(*u); }, boxButton());
+    Components children;
+    for (int i = 0; i < 4; ++i) {
+        const std::size_t slot = static_cast<std::size_t>(i);
+        children.push_back(Maybe(u->recordActionButtons[slot],
+                                 [u, i] { return i < u->recordActionCount; }));
+    }
+    children.push_back(cancel);
+    auto focus = Container::Horizontal(std::move(children));
+    // Move only between visible actions and Cancel, so unused slots are never
+    // selected even though their components exist.
+    const auto moveFocus = [u, cancel](int direction) {
+        const int total = u->recordActionCount + 1;
+        int current = u->recordActionCount;
+        for (int i = 0; i < u->recordActionCount; ++i) {
+            if (u->recordActionButtons[static_cast<std::size_t>(i)]->Focused()) current = i;
+        }
+        if (!cancel->Focused() && current == u->recordActionCount) current = 0;
+        const int next = (current + direction + total) % total;
+        if (next == u->recordActionCount) {
+            cancel->TakeFocus();
+        } else {
+            u->recordActionButtons[static_cast<std::size_t>(next)]->TakeFocus();
+        }
+    };
+    auto view = Renderer(focus, [u, cancel] {
         Elements body;
-        body.push_back(text("Loan actions") | bold | color(Color::Cyan));
+        body.push_back(text("Record actions") | bold | color(Color::Cyan));
         body.push_back(separator());
-        body.push_back(text(u->loanActionTitle) | bold);
-        body.push_back(paragraph(u->loanActionDetail) | dim);
+        body.push_back(text(u->recordActionTitle) | bold);
+        for (const std::string& line : u->recordActionDetail)
+            body.push_back(paragraph(" " + line) | dim);
         body.push_back(separator());
-        body.push_back(hbox({giveBack->Render(), text("  "), renew->Render(),
-                             text("  "), cancel->Render()}));
+        Elements buttons;
+        for (int i = 0; i < u->recordActionCount; ++i) {
+            if (!buttons.empty()) buttons.push_back(text("  "));
+            buttons.push_back(u->recordActionButtons[static_cast<std::size_t>(i)]->Render());
+        }
+        if (!buttons.empty()) buttons.push_back(text("  "));
+        buttons.push_back(cancel->Render());
+        body.push_back(hbox(std::move(buttons)));
+        body.push_back(text(" Enter chooses; Esc closes") | dim);
         return vbox(std::move(body)) | border |
-               size(WIDTH, GREATER_THAN, 48) | size(WIDTH, LESS_THAN, 90);
+               size(WIDTH, GREATER_THAN, 48) | size(WIDTH, LESS_THAN, 96);
     });
-    view |= CatchEvent([u](Event event) {
+    view |= CatchEvent([u, moveFocus](Event event) {
+        if (event == Event::ArrowRight || event == Event::ArrowDown ||
+            event == Event::Tab) {
+            moveFocus(1);
+            return true;
+        }
+        if (event == Event::ArrowLeft || event == Event::ArrowUp ||
+            event == Event::TabReverse) {
+            moveFocus(-1);
+            return true;
+        }
         if (event == Event::Escape) {
-            closeLoanAction(*u);
+            closeRecordAction(*u);
             return true;
         }
         return false;
@@ -1065,6 +1122,81 @@ void openDateForm(Ui& ui) {
                      u->formError = error.what();
                  }
              });
+}
+
+// Enter on a Catalog row: the same actions as the Catalog buttons, for that book.
+void openBookActions(Ui& ui, const std::string& bookId) {
+    Ui* u = &ui;
+    const std::string id = trimText(bookId);
+    if (id.empty()) return;
+    const auto it = ui.state.books.find(id);
+    if (it == ui.state.books.end()) return;
+    const Book& book = it->second;
+    int onLoan = 0;
+    for (const Loan& loan : ui.state.loans)
+        if (!loan.closed && loan.book == id) ++onLoan;
+    std::vector<std::pair<std::string, std::function<void()>>> actions{
+        {"Borrow", [u, id] { openBorrowForm(*u, id); }},
+        {"Reserve", [u, id] { openReserveForm(*u, id); }}};
+    if (ui.role == Role::Admin) {
+        actions.push_back({"Edit book", [u, id] { openEditBookForm(*u, id); }});
+        actions.push_back({"Edit topics", [u, id] { openTopicsForm(*u, id); }});
+    }
+    openRecordAction(ui, book.title,
+                     {"Author    " + book.author,
+                      "Copies    " + std::to_string(book.copies) + "   on loan " +
+                          std::to_string(onLoan) + "   waiting " +
+                          std::to_string(static_cast<int>(book.holds.size()))},
+                     std::move(actions));
+}
+
+// Enter on a Users row: borrow/return/renew for that reader (plus editing).
+void openUserActions(Ui& ui, const std::string& userId) {
+    Ui* u = &ui;
+    const std::string id = trimText(userId);
+    if (id.empty()) return;
+    const auto it = ui.state.users.find(id);
+    if (it == ui.state.users.end()) return;
+    const User& user = it->second;
+    int open = 0;
+    int overdue = 0;
+    for (const Loan& loan : ui.state.loans) {
+        if (loan.closed || loan.user != id) continue;
+        ++open;
+        if (loan.due < ui.state.day) ++overdue;
+    }
+    std::vector<std::pair<std::string, std::function<void()>>> actions{
+        {"Borrow book", [u, id] { openBorrowForm(*u, "", id); }},
+        {"Return book", [u, id] { openReturnForm(*u, "", id); }},
+        {"Renew book", [u, id] { openRenewForm(*u, "", id); }}};
+    if (ui.role == Role::Admin)
+        actions.push_back({"Edit user", [u, id] { openEditUserForm(*u, id); }});
+    openRecordAction(ui, user.name,
+                     {"ID        " + user.id,
+                      "Tier      " + tierName(user.tier),
+                      "Open      " + counted(open, "loan", "loans") + ", " +
+                          std::to_string(overdue) + " overdue"},
+                     std::move(actions));
+}
+
+// Enter on a Reservations row: join or cancel a reservation for that title.
+void openHoldActions(Ui& ui, const std::string& bookId) {
+    Ui* u = &ui;
+    const std::string id = trimText(bookId);
+    if (id.empty()) return;
+    const auto it = ui.state.books.find(id);
+    if (it == ui.state.books.end()) return;
+    const Book& book = it->second;
+    int onLoan = 0;
+    for (const Loan& loan : ui.state.loans)
+        if (!loan.closed && loan.book == id) ++onLoan;
+    openRecordAction(ui, book.title,
+                     {"Author    " + book.author,
+                      "Copies    " + std::to_string(book.copies) + "   on loan " +
+                          std::to_string(onLoan) + "   waiting " +
+                          std::to_string(static_cast<int>(book.holds.size()))},
+                     {{"Join the queue", [u, id] { openReserveForm(*u, id); }},
+                      {"Cancel a reservation", [u, id] { openCancelHoldForm(*u, id); }}});
 }
 
 void setReportStatus(Ui& ui, const std::string& text, bool error) {
@@ -1459,7 +1591,14 @@ Component buildCatalog(Ui& ui) {
         openTopicsForm(*u, catalogBookId(*u));
     }, boxButton()), admin);
     auto actions = Container::Horizontal({borrow, reserve, editBook, editTopics, clear});
-    Component list = focusSwitch(Menu(&ui.catalogLabels, &ui.catalogSelected),
+    MenuOption catalogOption = MenuOption::Vertical();
+    catalogOption.on_enter = [u] {
+        refreshCatalog(*u);
+        if (const BookRow* book = selectedCatalogBook(*u))
+            openBookActions(*u, book->id);
+    };
+    Component list = focusSwitch(Menu(&ui.catalogLabels, &ui.catalogSelected,
+                                     catalogOption),
                                  [actions] { actions->TakeFocus(); },
                                  [u] { u->bookSearchInput->TakeFocus(); });
     Component bar = focusSwitch(actions, [u] { u->bookSearchInput->TakeFocus(); },
@@ -1509,7 +1648,13 @@ Component buildUsers(Ui& ui) {
         openEditUserForm(*u, selectedUserId(*u));
     }, boxButton()), admin);
     auto actions = Container::Horizontal({borrowBook, giveBack, renew, edit, add});
-    Component list = focusSwitch(Menu(&ui.userLabels, &ui.userSelected),
+    MenuOption userOption = MenuOption::Vertical();
+    userOption.on_enter = [u] {
+        refreshUsers(*u);
+        if (const UserRow* row = selectedUser(*u))
+            openUserActions(*u, row->id);
+    };
+    Component list = focusSwitch(Menu(&ui.userLabels, &ui.userSelected, userOption),
                                  [actions] { actions->TakeFocus(); },
                                  [u] { u->userSearchInput->TakeFocus(); });
     Component bar = focusSwitch(actions, [u] { u->userSearchInput->TakeFocus(); },
@@ -1848,7 +1993,12 @@ Component buildReservations(Ui& ui) {
         openCancelHoldForm(*u, holdBookId(*u));
     }, boxButton());
     auto actions = Container::Horizontal({join, cancel});
-    Component list = focusSwitch(Menu(&ui.holdLabels, &ui.holdSelected),
+    MenuOption holdOption = MenuOption::Vertical();
+    holdOption.on_enter = [u] {
+        refreshHolds(*u);
+        openHoldActions(*u, holdBookId(*u));
+    };
+    Component list = focusSwitch(Menu(&ui.holdLabels, &ui.holdSelected, holdOption),
                                  [actions] { actions->TakeFocus(); },
                                  [actions] { actions->TakeFocus(); });
     Component bar = focusSwitch(actions, [list] { list->TakeFocus(); },
@@ -2120,9 +2270,9 @@ Component buildRoot(Ui& ui) {
     auto withForm = Modal(main, u->formView, &u->formOpen);
     auto withConfirm = Modal(withForm, u->confirmView, &u->confirmOpen);
     auto withHelp = Modal(withConfirm, u->helpView, &u->helpOpen);
-    auto withLoanAction = Modal(withHelp, u->loanActionView, &u->loanActionOpen);
+    auto withRecordAction = Modal(withHelp, u->recordActionView, &u->recordActionOpen);
     // F10 stays available even while a dialog owns the keyboard.
-    return CatchEvent(withLoanAction, [u](Event event) {
+    return CatchEvent(withRecordAction, [u](Event event) {
         if (event == Event::F10) {
             u->quit();
             return true;
@@ -2135,7 +2285,7 @@ void prepareComponents(Ui& ui) {
     ui.formView = buildForm(ui);
     ui.confirmView = buildConfirm(ui);
     ui.helpView = buildHelp(ui);
-    ui.loanActionView = buildLoanAction(ui);
+    ui.recordActionView = buildRecordAction(ui);
     ui.sidebar = buildSidebar(ui);
     ui.content = buildContent(ui);
     refreshAll(ui);

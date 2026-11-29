@@ -58,6 +58,10 @@ Tools used:
     Borrow, Return, Renew, Join the queue and Cancel a reservation forms, restating the
     book, reader and dates/queue position with Confirm and Cancel, and only writing to
     the snapshot when Confirm is chosen.
+14. **Enter-on-row actions on every list screen.** A shared record-action popup opened by
+    `Enter` on Catalog, Users, Circulation and Reservations rows, with page-specific
+    labels (Borrow/Reserve/Edit, Borrow/Return/Renew/Edit, Return/Renew, Join/Cancel) that
+    reuse the same dialogs as the buttons below each list.
 
 ## Critical reflection on verification
 
@@ -170,3 +174,6 @@ pass and the build stays warning-free under `-Wall -Wextra -Wpedantic` with
 - "Add a final confirmation step after the second search in Borrow, Return and Renew (and
   also Join the queue and Cancel a reservation), showing the book and user details with
   Confirm and Cancel at the bottom."
+- "Apply the Circulation Enter-on-a-record behaviour to every page except Reports and
+  Overview: choosing a book or user row and pressing Enter should offer that page's
+  relevant actions, e.g. Catalog row -> Borrow, exactly like the bottom buttons."

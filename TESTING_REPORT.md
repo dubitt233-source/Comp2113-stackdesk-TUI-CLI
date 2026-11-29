@@ -198,7 +198,9 @@ navigation (a linear `Active`→`Recent`→`Returned`→`Borrow`→`Return`→`R
 `Left` reversing out to the section menu and `Up`/`Down` stepping into the records); the
 record search box filtering the current tab by book title, book id and reader name; the
 final-check box for borrow, return, renew, join-the-queue and cancel-reservation (with
-Confirm applying the action and Cancel returning to the form); an
+Confirm applying the action and Cancel returning to the form); the record-action popup
+opened by `Enter` on Catalog, Users, Reservations and Circulation rows, including the
+page-specific actions and the popup's own Left/Right navigation; an
 admin add-book through the overview form; an all-users CSV export from the Reports
 screen; and the piped fallback to the line-based menu. The
 harness is not part of the repository because the submission is C++ and a `Makefile` only;

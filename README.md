@@ -204,6 +204,13 @@ that restates the book, author, reader, tier and the dates or queue position, wi
 the snapshot until `Confirm` is chosen, and a rejected action shows its reason back in the
 form.
 
+Pressing `Enter` on a row opens a small **Record actions** box for the selected record on
+every list screen except Reports and Overview: Catalog offers Borrow and Reserve (plus
+Edit book/Edit topics in Admin mode), Users offers Borrow book, Return book and Renew
+book (plus Edit user in Admin mode), Circulation offers Return and Renew for that loan,
+and Reservations offers Join the queue and Cancel a reservation for that title. These are
+the same actions as the buttons below the list, already matched to the selected record.
+
 On the Circulation screen, `Active`, `Recent` and `Returned` are buttons: move to one and
 press `Enter` (or click it) to switch the register. In the Active view the `Overdue` and
 `On loan` group titles are buttons too — activate one to fold or unfold that group. The
