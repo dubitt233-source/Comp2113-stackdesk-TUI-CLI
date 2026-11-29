@@ -131,6 +131,17 @@ struct Ui {
     std::string userOpenHeaderLabel;
     std::string userPastHeaderLabel;
     std::string userReservationHeaderLabel;
+    // Selectable rows shown under the three foldable groups of the Users detail.
+    std::vector<std::string> userReservationBookIds;
+    std::vector<int> userReservationPositions;
+    std::vector<LoanRow> userOpenHistoryRows;
+    std::vector<LoanRow> userPastHistoryRows;
+    std::vector<std::string> userReservationLabels;
+    std::vector<std::string> userOpenHistoryLabels;
+    std::vector<std::string> userPastHistoryLabels;
+    int userReservationSelected = 0;
+    int userOpenHistorySelected = 0;
+    int userPastHistorySelected = 0;
 
     LoanFilter loanFilter = LoanFilter::Active;
     std::string circulationSearch;
@@ -196,6 +207,9 @@ struct Ui {
     Component userReservationHeaderButton;
     Component userOpenHeaderButton;
     Component userPastHeaderButton;
+    Component userReservationMenu;
+    Component userOpenHistoryMenu;
+    Component userPastHistoryMenu;
     Component overdueMenu;
     Component onLoanMenu;
     Component recentMenu;
@@ -760,6 +774,65 @@ const UserRow* selectedUser(const Ui& ui) {
     return &ui.userRows[index];
 }
 
+// Rebuild the three selectable lists under Loan history for the selected user.
+void refreshUserDetail(Ui& ui) {
+    ui.userReservationBookIds.clear();
+    ui.userReservationPositions.clear();
+    ui.userOpenHistoryRows.clear();
+    ui.userPastHistoryRows.clear();
+    ui.userReservationLabels.clear();
+    ui.userOpenHistoryLabels.clear();
+    ui.userPastHistoryLabels.clear();
+    const UserRow* user = selectedUser(ui);
+    if (!user) {
+        ui.userReservationHeaderLabel = "[+] Current reservation · 0";
+        ui.userOpenHeaderLabel = "[+] Currently borrowed · 0";
+        ui.userPastHeaderLabel = "[+] Past loans · 0";
+        return;
+    }
+    for (const LoanRow& loan : userHistory(ui.state, user->id)) {
+        if (loan.closed)
+            ui.userPastHistoryRows.push_back(loan);
+        else
+            ui.userOpenHistoryRows.push_back(loan);
+    }
+    for (const auto& item : ui.state.books) {
+        const Book& book = item.second;
+        for (std::size_t i = 0; i < book.holds.size(); ++i) {
+            if (book.holds[i].user != user->id) continue;
+            ui.userReservationBookIds.push_back(book.id);
+            ui.userReservationPositions.push_back(static_cast<int>(i + 1));
+            ui.userReservationLabels.push_back(
+                book.id + "  queue position " + std::to_string(i + 1));
+        }
+    }
+    for (const LoanRow& loan : ui.userOpenHistoryRows)
+        ui.userOpenHistoryLabels.push_back(loanRowLine(ui, loan));
+    for (const LoanRow& loan : ui.userPastHistoryRows)
+        ui.userPastHistoryLabels.push_back(loanRowLine(ui, loan));
+    ui.userReservationSelected = clampTo(
+        ui.userReservationSelected, 0,
+        static_cast<int>(ui.userReservationLabels.size()) - 1);
+    ui.userOpenHistorySelected = clampTo(
+        ui.userOpenHistorySelected, 0,
+        static_cast<int>(ui.userOpenHistoryLabels.size()) - 1);
+    ui.userPastHistorySelected = clampTo(
+        ui.userPastHistorySelected, 0,
+        static_cast<int>(ui.userPastHistoryLabels.size()) - 1);
+    ui.userReservationHeaderLabel =
+        (ui.userReservationsOpen ? "[-] " : "[+] ") +
+        std::string("Current reservation · ") +
+        std::to_string(ui.userReservationBookIds.size());
+    ui.userOpenHeaderLabel =
+        (ui.userOpenLoansOpen ? "[-] " : "[+] ") +
+        std::string("Currently borrowed · ") +
+        std::to_string(ui.userOpenHistoryRows.size());
+    ui.userPastHeaderLabel =
+        (ui.userPastLoansOpen ? "[-] " : "[+] ") +
+        std::string("Past loans · ") +
+        std::to_string(ui.userPastHistoryRows.size());
+}
+
 // Persist after every successful change, exactly like the line-based menu.
 void afterChange(Ui& ui, const std::string& message) {
     ui.storage.save(ui.state);
@@ -913,10 +986,11 @@ void openReserveForm(Ui& ui, const std::string& book) {
     focusFormReadyField(ui);
 }
 
-void openCancelHoldForm(Ui& ui, const std::string& book) {
+void openCancelHoldForm(Ui& ui, const std::string& book,
+                        const std::string& user = "") {
     Ui* u = &ui;
     openForm(ui, "Cancel a reservation",
-             {"Book (id or title)", "User (id or name)"}, {book, ""},
+             {"Book (id or title)", "User (id or name)"}, {book, user},
              "The reader leaves the queue for that title. Type part of an ID or name: Up/Down selects, Enter takes it.",
              [u] {
                  const std::string bookId = trimText(u->formValues[0]);
@@ -1263,6 +1337,23 @@ void resetDeskDate(Ui& ui) {
     }
 }
 
+// Jump from a Users past loan to the matching row in the Circulation register.
+void showReturnedRecord(Ui& ui, const LoanRow& loan) {
+    ui.section = 3;
+    ui.loanFilter = LoanFilter::Returned;
+    refreshLoans(ui);
+    ui.returnedSelected = 0;
+    for (std::size_t i = 0; i < ui.returnedRows.size(); ++i) {
+        if (ui.returnedRows[i].seq == loan.seq) {
+            ui.returnedSelected = static_cast<int>(i);
+            break;
+        }
+    }
+    if (ui.content) ui.content->TakeFocus();
+    if (ui.returnedMenu) ui.returnedMenu->TakeFocus();
+    setStatus(ui, "Showing returned loan for " + bookTitleOf(ui, loan.book), false);
+}
+
 // Enter on a Catalog row: the same actions as the Catalog buttons, for that book.
 void openBookActions(Ui& ui, const std::string& bookId) {
     Ui* u = &ui;
@@ -1540,6 +1631,49 @@ Element catalogDetail(const Ui& ui, const BookRow* book) {
     return vbox(std::move(body));
 }
 
+// Rows inside the Users loan-history menus: same shared header widths, with the
+// status token coloured and the selected row highlighted.
+Element userLoanRowElement(const Ui& ui, const LoanRow& loan, bool focused) {
+    Element line = hbox({
+        text(focused ? "> " : "  "),
+        text(tui::padRight(shortText(loan.book, 8), 8)),
+        text(tui::padRight(shortText(loan.issued.str(), 11), 11)),
+        text(tui::padRight(shortText(loan.due.str(), 11), 11)),
+        text(tui::padRight(shortText(std::to_string(loan.renewals), 4), 4)),
+        styledLoanStatus(ui, loan, 19),
+    });
+    if (focused) line |= inverted;
+    return line;
+}
+
+Element userReservationRowElement(const Ui& ui, const EntryState& state) {
+    if (state.index < 0 ||
+        static_cast<std::size_t>(state.index) >= ui.userReservationBookIds.size())
+        return text(state.label);
+    const std::size_t index = static_cast<std::size_t>(state.index);
+    Element line = hbox({
+        text(state.focused ? "> " : "  "),
+        text(tui::padRight(shortText(ui.userReservationBookIds[index], 8), 8)),
+        text(tui::padRight("", 11)),
+        text(tui::padRight("", 11)),
+        text(tui::padRight("", 4)),
+        text(tui::padRight("queue position " +
+                               std::to_string(ui.userReservationPositions[index]),
+                           19)) |
+            color(Color::Magenta),
+    });
+    if (state.focused) line |= inverted;
+    return line;
+}
+
+Element userLoanMenuRow(const Ui& ui, const std::vector<LoanRow>& rows,
+                        const EntryState& state) {
+    if (state.index < 0 || static_cast<std::size_t>(state.index) >= rows.size())
+        return text(state.label);
+    return userLoanRowElement(ui, rows[static_cast<std::size_t>(state.index)],
+                              state.focused);
+}
+
 Element userDetail(const Ui& ui, const UserRow* user) {
     if (!user) return text("No user matches the search.") | dim;
     Elements body;
@@ -1561,93 +1695,33 @@ Element userDetail(const Ui& ui, const UserRow* user) {
         overdueText,
     }));
     body.push_back(separator());
-    Elements loanBox;
-    loanBox.push_back(text("Loan history") | bold);
-    const std::vector<LoanRow> history = userHistory(ui.state, user->id);
-    std::vector<LoanRow> openLoans;
-    std::vector<LoanRow> pastLoans;
-    for (const LoanRow& loan : history) {
-        if (loan.closed)
-            pastLoans.push_back(loan);
-        else
-            openLoans.push_back(loan);
-    }
-    // One shared column header under "Loan history"; the foldable groups below
-    // contain only their own record rows, like the Circulation register.
+    body.push_back(text("Loan history") | bold);
     const std::vector<Column> columns{{"Book", 8, false}, {"Borrowed", 11, false},
                                       {"Due", 11, false}, {"Rnw", 4, true},
                                       {"Status", 19, false}};
-    loanBox.push_back(tableRow(columns, {"Book", "Borrowed", "Due", "Rnw", "Status"}) | bold);
-    loanBox.push_back(separator());
-    const auto appendRows = [&ui, &loanBox](const std::vector<LoanRow>& loans) {
-        const std::size_t shown = std::min<std::size_t>(loans.size(), 8);
-        for (std::size_t i = 0; i < shown; ++i) {
-            const LoanRow& loan = loans[i];
-            loanBox.push_back(hbox({
-                text(tui::padRight(shortText(loan.book, 8), 8)),
-                text(tui::padRight(shortText(loan.issued.str(), 11), 11)),
-                text(tui::padRight(shortText(loan.due.str(), 11), 11)),
-                text(tui::padRight(shortText(std::to_string(loan.renewals), 4), 4)),
-                styledLoanStatus(ui, loan, 19),
-            }));
-        }
-        if (loans.size() > shown)
-            loanBox.push_back(text("... " + std::to_string(loans.size() - shown) + " more") | dim);
+    body.push_back(tableRow(columns, {"Book", "Borrowed", "Due", "Rnw", "Status"}) | bold);
+    body.push_back(separator());
+    const auto group = [&body](const Component& header, bool open,
+                               const std::vector<std::string>& labels,
+                               const Component& menu) {
+        body.push_back(header->Render());
+        if (!open) return;
+        if (labels.empty())
+            body.push_back(text("   (none)") | dim);
+        else
+            body.push_back(menu->Render());
     };
-    // First foldable group: current reservations. The shared header's Book and
-    // Status columns are used; Borrowed/Due/Rnw stay blank for these rows.
-    std::vector<std::pair<std::string, int>> reservations;
-    for (const auto& item : ui.state.books) {
-        const Book& book = item.second;
-        for (std::size_t i = 0; i < book.holds.size(); ++i) {
-            if (book.holds[i].user != user->id) continue;
-            reservations.emplace_back(book.id, static_cast<int>(i + 1));
-        }
-    }
-    loanBox.push_back(ui.userReservationHeaderButton->Render());
-    if (ui.userReservationsOpen) {
-        if (reservations.empty()) {
-            loanBox.push_back(text("   (none)") | dim);
-        } else {
-            const std::size_t shown =
-                std::min<std::size_t>(reservations.size(), 8);
-            for (std::size_t i = 0; i < shown; ++i) {
-                loanBox.push_back(hbox({
-                    text(tui::padRight(shortText(reservations[i].first, 8), 8)),
-                    text(tui::padRight("", 11)),
-                    text(tui::padRight("", 11)),
-                    text(tui::padRight("", 4)),
-                    text(tui::padRight(
-                             "queue position " +
-                                 std::to_string(reservations[i].second),
-                             19)) |
-                        color(Color::Magenta),
-                }));
-            }
-            if (reservations.size() > shown)
-                loanBox.push_back(text("... " + std::to_string(reservations.size() - shown) +
-                                       " more") | dim);
-        }
-    }
-    loanBox.push_back(text(""));
-    loanBox.push_back(ui.userOpenHeaderButton->Render());
-    if (ui.userOpenLoansOpen) {
-        if (openLoans.empty())
-            loanBox.push_back(text("   (none)") | dim);
-        else
-            appendRows(openLoans);
-    }
-    loanBox.push_back(text(""));
-    loanBox.push_back(ui.userPastHeaderButton->Render());
-    if (ui.userPastLoansOpen) {
-        if (pastLoans.empty())
-            loanBox.push_back(text("   (none)") | dim);
-        else
-            appendRows(pastLoans);
-    }
-    if (!history.empty() || !reservations.empty())
-        loanBox.push_back(text("Rnw = renewals taken; Status = loan state.") | dim);
-    for (Element& element : loanBox) body.push_back(std::move(element));
+    group(ui.userReservationHeaderButton, ui.userReservationsOpen,
+          ui.userReservationLabels, ui.userReservationMenu);
+    body.push_back(text(""));
+    group(ui.userOpenHeaderButton, ui.userOpenLoansOpen,
+          ui.userOpenHistoryLabels, ui.userOpenHistoryMenu);
+    body.push_back(text(""));
+    group(ui.userPastHeaderButton, ui.userPastLoansOpen,
+          ui.userPastHistoryLabels, ui.userPastHistoryMenu);
+    if (!ui.userReservationLabels.empty() || !ui.userOpenHistoryLabels.empty() ||
+        !ui.userPastHistoryLabels.empty())
+        body.push_back(text("Rnw = renewals taken; Status = loan state.") | dim);
     return vbox(std::move(body));
 }
 
@@ -1940,6 +2014,66 @@ Component buildUsers(Ui& ui) {
         Button(&ui.userPastHeaderLabel,
                [u] { u->userPastLoansOpen = !u->userPastLoansOpen; },
                ButtonOption::Ascii());
+
+    MenuOption reservationOption = MenuOption::Vertical();
+    reservationOption.entries_option.transform = [u](const EntryState& state) {
+        return userReservationRowElement(*u, state);
+    };
+    reservationOption.on_enter = [u] {
+        refreshUserDetail(*u);
+        if (u->userReservationLabels.empty()) return;
+        const std::size_t index = static_cast<std::size_t>(clampTo(
+            u->userReservationSelected, 0,
+            static_cast<int>(u->userReservationLabels.size()) - 1));
+        const std::string bookId = u->userReservationBookIds[index];
+        const std::string userId = selectedUserId(*u);
+        openRecordAction(*u, bookTitleOf(*u, bookId),
+                         {"Reader    " + readerNameOf(*u, userId),
+                          "Reserved  " + bookTitleOf(*u, bookId),
+                          "Queue position " +
+                              std::to_string(u->userReservationPositions[index])},
+                         {{"Cancel reservation", [u, bookId, userId] {
+                               openCancelHoldForm(*u, bookId, userId);
+                           }}});
+    };
+    MenuOption openHistoryOption = MenuOption::Vertical();
+    openHistoryOption.entries_option.transform = [u](const EntryState& state) {
+        return userLoanMenuRow(*u, u->userOpenHistoryRows, state);
+    };
+    openHistoryOption.on_enter = [u] {
+        refreshUserDetail(*u);
+        if (u->userOpenHistoryRows.empty()) return;
+        const std::size_t index = static_cast<std::size_t>(clampTo(
+            u->userOpenHistorySelected, 0,
+            static_cast<int>(u->userOpenHistoryRows.size()) - 1));
+        const LoanRow& loan = u->userOpenHistoryRows[index];
+        openRecordAction(*u, bookTitleOf(*u, loan.book),
+                         {"Reader    " + readerNameOf(*u, loan.user),
+                          "Borrowed  " + loan.issued.str(),
+                          "Due       " + loan.due.str()},
+                         {{"Return book", [u, book = loan.book, user = loan.user] {
+                               openReturnForm(*u, book, user);
+                           }},
+                          {"Renew book", [u, book = loan.book, user = loan.user] {
+                               openRenewForm(*u, book, user);
+                           }}});
+    };
+    MenuOption pastHistoryOption = MenuOption::Vertical();
+    pastHistoryOption.entries_option.transform = [u](const EntryState& state) {
+        return userLoanMenuRow(*u, u->userPastHistoryRows, state);
+    };
+    pastHistoryOption.on_enter = [u] {
+        refreshUserDetail(*u);
+        if (u->userPastHistoryRows.empty()) return;
+        const std::size_t index = static_cast<std::size_t>(clampTo(
+            u->userPastHistorySelected, 0,
+            static_cast<int>(u->userPastHistoryRows.size()) - 1));
+        const LoanRow loan = u->userPastHistoryRows[index];
+        openRecordAction(*u, bookTitleOf(*u, loan.book),
+                         {"Reader    " + readerNameOf(*u, loan.user),
+                          "Returned  " + loan.returned.str()},
+                         {{"Show Record", [u, loan] { showReturnedRecord(*u, loan); }}});
+    };
     Component list = focusSwitch(Menu(&ui.userLabels, &ui.userSelected, userOption),
                                  [u, actions] {
                                      if (!u->userRows.empty())
@@ -1948,59 +2082,126 @@ Component buildUsers(Ui& ui) {
                                          actions->TakeFocus();
                                  },
                                  [u] { u->userSearchInput->TakeFocus(); });
+    Component reservationMenu =
+        focusSwitch(Menu(&ui.userReservationLabels, &ui.userReservationSelected,
+                         reservationOption),
+                    [u] { u->userOpenHeaderButton->TakeFocus(); },
+                    [u] { u->userReservationHeaderButton->TakeFocus(); });
+    Component openHistoryMenu =
+        focusSwitch(Menu(&ui.userOpenHistoryLabels, &ui.userOpenHistorySelected,
+                         openHistoryOption),
+                    [u] { u->userPastHeaderButton->TakeFocus(); },
+                    [u] { u->userOpenHeaderButton->TakeFocus(); });
+    Component pastHistoryMenu =
+        focusSwitch(Menu(&ui.userPastHistoryLabels, &ui.userPastHistorySelected,
+                         pastHistoryOption),
+                    [actions] { actions->TakeFocus(); },
+                    [u] { u->userPastHeaderButton->TakeFocus(); });
     Component reservationHeader =
         focusSwitch(ui.userReservationHeaderButton,
-                    [u] { u->userOpenHeaderButton->TakeFocus(); },
+                    [u] {
+                        if (u->userReservationsOpen &&
+                            !u->userReservationLabels.empty())
+                            u->userReservationMenu->TakeFocus();
+                        else
+                            u->userOpenHeaderButton->TakeFocus();
+                    },
                     [list] { list->TakeFocus(); });
     Component openHeader = focusSwitch(ui.userOpenHeaderButton,
-                                       [u] { u->userPastHeaderButton->TakeFocus(); },
                                        [u] {
-                                           u->userReservationHeaderButton->TakeFocus();
+                                           if (u->userOpenLoansOpen &&
+                                               !u->userOpenHistoryLabels.empty())
+                                               u->userOpenHistoryMenu->TakeFocus();
+                                           else
+                                               u->userPastHeaderButton->TakeFocus();
+                                       },
+                                       [u] {
+                                           if (u->userReservationsOpen &&
+                                               !u->userReservationLabels.empty())
+                                               u->userReservationMenu->TakeFocus();
+                                           else
+                                               u->userReservationHeaderButton->TakeFocus();
                                        });
     Component pastHeader = focusSwitch(ui.userPastHeaderButton,
-                                       [actions] { actions->TakeFocus(); },
-                                       [u] { u->userOpenHeaderButton->TakeFocus(); });
+                                       [u, actions] {
+                                           if (u->userPastLoansOpen &&
+                                               !u->userPastHistoryLabels.empty())
+                                               u->userPastHistoryMenu->TakeFocus();
+                                           else
+                                               actions->TakeFocus();
+                                       },
+                                       [u] {
+                                           if (u->userOpenLoansOpen &&
+                                               !u->userOpenHistoryLabels.empty())
+                                               u->userOpenHistoryMenu->TakeFocus();
+                                           else
+                                               u->userOpenHeaderButton->TakeFocus();
+                                       });
     Component bar = focusSwitch(actions, [u] { u->userSearchInput->TakeFocus(); },
                                 [u] {
-                                    if (!u->userRows.empty())
-                                        u->userPastHeaderButton->TakeFocus();
-                                    else
+                                    if (!u->userRows.empty()) {
+                                        if (u->userPastLoansOpen &&
+                                            !u->userPastHistoryLabels.empty())
+                                            u->userPastHistoryMenu->TakeFocus();
+                                        else
+                                            u->userPastHeaderButton->TakeFocus();
+                                    } else {
                                         u->userMenu->TakeFocus();
+                                    }
                                 });
     ui.userMenu = list;
+    ui.userReservationMenu = reservationMenu;
+    ui.userOpenHistoryMenu = openHistoryMenu;
+    ui.userPastHistoryMenu = pastHistoryMenu;
     auto focus = Container::Vertical({
         ui.userSearchInput, list,
         Maybe(reservationHeader, [u] { return !u->userRows.empty(); }),
+        Maybe(reservationMenu, [u] {
+            return !u->userRows.empty() && u->userReservationsOpen &&
+                   !u->userReservationLabels.empty();
+        }),
         Maybe(openHeader, [u] { return !u->userRows.empty(); }),
+        Maybe(openHistoryMenu, [u] {
+            return !u->userRows.empty() && u->userOpenLoansOpen &&
+                   !u->userOpenHistoryLabels.empty();
+        }),
         Maybe(pastHeader, [u] { return !u->userRows.empty(); }),
+        Maybe(pastHistoryMenu, [u] {
+            return !u->userRows.empty() && u->userPastLoansOpen &&
+                   !u->userPastHistoryLabels.empty();
+        }),
         bar,
     });
-    return Renderer(focus, [u, actions] {
-        refreshUsers(*u);
-        const UserRow* user = selectedUser(*u);
-        int openCount = 0;
-        int pastCount = 0;
-        int reservationCount = 0;
-        if (user) {
-            for (const LoanRow& loan : userHistory(u->state, user->id)) {
-                if (loan.closed)
-                    ++pastCount;
-                else
-                    ++openCount;
+    // Arrow keys enter the foldable area from the user list and go back.
+    auto navigation = CatchEvent(focus, [u](Event event) {
+        if (event == Event::ArrowRight) {
+            if (u->userMenu && u->userMenu->Focused() && !u->userRows.empty()) {
+                u->userReservationHeaderButton->TakeFocus();
+                return true;
             }
-            for (const auto& item : u->state.books)
-                for (const Hold& hold : item.second.holds)
-                    if (hold.user == user->id) ++reservationCount;
+            return false;
         }
-        u->userReservationHeaderLabel =
-            (u->userReservationsOpen ? "[-] " : "[+] ") +
-            std::string("Current reservation · ") + std::to_string(reservationCount);
-        u->userOpenHeaderLabel =
-            (u->userOpenLoansOpen ? "[-] " : "[+] ") + std::string("Currently borrowed · ") +
-            std::to_string(openCount);
-        u->userPastHeaderLabel =
-            (u->userPastLoansOpen ? "[-] " : "[+] ") + std::string("Past loans · ") +
-            std::to_string(pastCount);
+        if (event == Event::ArrowLeft) {
+            const bool inDetail =
+                (u->userReservationHeaderButton &&
+                 u->userReservationHeaderButton->Focused()) ||
+                (u->userReservationMenu && u->userReservationMenu->Focused()) ||
+                (u->userOpenHeaderButton && u->userOpenHeaderButton->Focused()) ||
+                (u->userOpenHistoryMenu && u->userOpenHistoryMenu->Focused()) ||
+                (u->userPastHeaderButton && u->userPastHeaderButton->Focused()) ||
+                (u->userPastHistoryMenu && u->userPastHistoryMenu->Focused());
+            if (inDetail && u->userMenu) {
+                u->userMenu->TakeFocus();
+                return true;
+            }
+            return false;
+        }
+        return false;
+    });
+    return Renderer(navigation, [u, actions] {
+        refreshUsers(*u);
+        refreshUserDetail(*u);
+        const UserRow* user = selectedUser(*u);
         return vbox({
                    hbox({text("Search  "), u->userSearchInput->Render() | flex,
                          text(" (Shift + Up)") | color(Color::Yellow)}),

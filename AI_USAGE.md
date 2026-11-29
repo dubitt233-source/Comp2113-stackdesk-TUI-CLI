@@ -241,3 +241,4 @@ pass and the build stays warning-free under `-Wall -Wextra -Wpedantic` with
 - "Put a line above Current reservation in the Users detail so it is clearly separate from the foldable loan groups."
 - "Turn Current reservation into a third foldable group above Currently borrowed, with its rows using only Book and Status (the old position), ignoring Borrowed/Due/Rnw."
 - "In the Current reservation group of the Users detail, spell the Status as 'queue position N' instead of a bare number."
+- "Make the three Loan history groups' rows selectable in the Users page: Enter gives Cancel reservation / Return book + Renew book / Show Record, Show Record jumps to the matching Circulation Returned row, and Right/Left move between the user list and the foldable area."

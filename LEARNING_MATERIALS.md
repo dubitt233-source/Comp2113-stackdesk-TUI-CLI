@@ -372,11 +372,14 @@ filter, and the foldable `Overdue` / `On loan` titles are `Button`s bound to a
 `std::string` label; `Maybe` hides the corresponding `Menu` when its group is folded or
 empty. The Active view keeps the order of the loan log as `seq`, so two loans with the same
 date can still be ordered by which one was borrowed or returned later. The Users loan
-history reuses exactly the same pattern: two ASCII header buttons owned by the `Ui`, one
-open/closed flag each, one shared column row above them, and the history split into open
-and closed rows before either group is rendered. The same detail pane renders a third
-foldable group, Current reservation, above the loan groups; its rows use only the Book and
-Status cells of the shared header, the latter showing queue position N.
+history reuses exactly the same pattern: three ASCII header buttons owned by the `Ui`, one
+open/closed flag each, one shared column row above them, and the rows split into
+reservation / open / closed lists before each group is rendered. Each list is a `Menu`
+with a custom entry transform, so Enter on a row opens the shared record-action popup:
+Cancel reservation for a hold, Return/Renew for an open loan, or Show Record for a closed
+loan, which changes the section to Circulation with the Returned filter and selects the
+matching loan by its log sequence. The same page's arrow `CatchEvent` lets Right enter the
+foldable area from the user list and Left go back.
 
 Return and Renew use the same dialog as Borrow: Book first, User second. Their `openForm`
 call installs a `formNote` callback, so the dialog renderer recomputes a line after every

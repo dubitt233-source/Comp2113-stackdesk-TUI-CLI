@@ -224,8 +224,11 @@ queue hint remaining below the buttons, the queue table showing `Full Name (ID)`
 the status column clear to its right, and the Users loan history folding its Currently
 borrowed and Past loans groups independently under one shared column header, and the
 Users detail with three foldable groups (Current reservation first, with its book id and
-queue position N in the shared Status column, then Currently borrowed and Past loans);
-the semantic colour pass (red for overdue and 0 available, amber for loans due within two
+`queue position N` in the shared Status column, then Currently borrowed and Past loans)
+whose rows are selectable — Enter opens Cancel reservation, Return book/Renew book or
+Show Record, and Show Record switches to the Circulation Returned tab with the matching
+row focused — plus Right/Left moving between the user list and that foldable area; the
+semantic colour pass (red for overdue and 0 available, amber for loans due within two
 days, green for available/ready, magenta for queue positions) checked in the rendered ANSI
 output; Reset Time returning the
 desk date to the machine's real date in both the TUI (Admin mode) and the line-based menu,
