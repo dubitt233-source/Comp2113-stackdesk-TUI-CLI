@@ -74,4 +74,55 @@ void setTopics(State& s, const std::string& id, const std::string& topics) {
     Book& b = bookById(s, id);
     b.topics = parseTopics(topics);
 }
+
+// Update every editable field at once, including the book id. The rename moves
+// the map entry, the topics and the hold queue, and rewrites loan references so
+// the register, reader history and reports all follow the new id.
+void updateBook(State& s, const std::string& oldId, const std::string& newId,
+                const std::string& title, const std::string& author,
+                const std::string& brief, int copies,
+                const std::string& topics) {
+    Book& b = bookById(s, oldId);
+    validText(title);
+    validText(author);
+    require(title.size() <= 160 && author.size() <= 160 && brief.size() <= 160,
+            "text field must be at most 160 bytes");
+    if (!brief.empty()) validText(brief);
+    require(copies >= 1 && copies <= 9999, "copy count must be 1-9999");
+    const int out = activeCopies(s, oldId);
+    require(copies >= out + readyCount(b),
+            "copy count would break an active loan or pickup promise");
+    Words parsedTopics = parseTopics(topics);
+    if (newId == oldId) {
+        b.title = title;
+        b.author = author;
+        b.brief = brief;
+        b.copies = copies;
+        b.topics = std::move(parsedTopics);
+        offerCopies(b, out, s.day);
+        return;
+    }
+    validId(newId);
+    require(!s.books.count(newId), "book ID already exists");
+    for (Loan& loan : s.loans)
+        if (loan.book == oldId) loan.book = newId;
+    Book moved = std::move(b);
+    s.books.erase(oldId);
+    moved.id = newId;
+    moved.title = title;
+    moved.author = author;
+    moved.brief = brief;
+    moved.copies = copies;
+    moved.topics = std::move(parsedTopics);
+    Book& inserted = s.books.emplace(newId, std::move(moved)).first->second;
+    offerCopies(inserted, out, s.day);
+}
+
+void deleteBook(State& s, const std::string& id) {
+    require(s.books.count(id), "unknown book " + id);
+    require(activeCopies(s, id) == 0, "book has copies on loan");
+    require(s.books.at(id).holds.empty(),
+            "book has readers waiting; cancel the reservations first");
+    s.books.erase(id);
+}
 }

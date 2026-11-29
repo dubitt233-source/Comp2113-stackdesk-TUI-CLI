@@ -45,6 +45,11 @@ void addBook(State& s, const std::string& id, const std::string& title,
 void editBook(State& s, const std::string& id, const std::string& title,
               const std::string& author, const std::string& brief, int copies);
 void setTopics(State& s, const std::string& id, const std::string& topics);
+void updateBook(State& s, const std::string& oldId, const std::string& newId,
+                const std::string& title, const std::string& author,
+                const std::string& brief, int copies,
+                const std::string& topics);
+void deleteBook(State& s, const std::string& id);
 
 // Users.
 std::vector<UserRow> listUsers(const State& s, const std::string& search);
@@ -53,6 +58,7 @@ void addUser(State& s, const std::string& id, const std::string& name,
              const std::string& contact, Tier tier);
 void editUser(State& s, const std::string& id, const std::string& name,
               const std::string& contact, Tier tier);
+void deleteUser(State& s, const std::string& id);
 
 // Circulation.
 void borrowBook(State& s, const Policies& rules, const std::string& bookId,

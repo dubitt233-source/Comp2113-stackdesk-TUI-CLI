@@ -1185,14 +1185,29 @@ Component buildConfirm(Ui& ui) {
     return view;
 }
 
+// Admin-entered book ids are exactly two letters followed by three digits, so
+// every title has the same shape (BK101, CS200, ...).
+void requireBookIdFormat(const std::string& id) {
+    const auto letter = [](char c) {
+        return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z');
+    };
+    const auto digit = [](char c) { return c >= '0' && c <= '9'; };
+    require(id.size() == 5 &&
+                letter(id[0]) && letter(id[1]) &&
+                digit(id[2]) && digit(id[3]) && digit(id[4]),
+            "Book ID must be 2 letters followed by 3 digits (e.g. BK101)");
+}
+
 void openAddBookForm(Ui& ui) {
     Ui* u = &ui;
-    openForm(ui, "Add a book", {"Book ID", "Title", "Author", "Brief", "Copies"},
+    openForm(ui, "Add a book",
+             {"Book ID", "Title", "Author", "Brief", "Copies"},
              {"", "", "", "", "1"},
-             "The ID must be new. Copies must be between 1 and 9999.",
+             "Book ID = 2 letters + 3 digits (e.g. BK101). Copies must be 1-9999.",
              [u] {
                  const std::string id = trimText(u->formValues[0]);
                  try {
+                     requireBookIdFormat(id);
                      addBook(u->state, id, trimText(u->formValues[1]),
                              trimText(u->formValues[2]), trimText(u->formValues[3]),
                              number(trimText(u->formValues[4]), 1, 9999));
@@ -1208,46 +1223,58 @@ void openEditBookForm(Ui& ui, const std::string& book) {
     std::string title;
     std::string author;
     std::string brief;
+    std::string topics;
     std::string copies = "1";
     const auto found = ui.state.books.find(book);
     if (found != ui.state.books.end()) {
         title = found->second.title;
         author = found->second.author;
         brief = found->second.brief;
+        topics = topicList(found->second.topics);
         copies = std::to_string(found->second.copies);
     }
-    openForm(ui, "Edit a book", {"Book ID", "Title", "Author", "Brief", "Copies"},
-             {book, title, author, brief, copies},
-             "Every field is required. Lowering the copy count below the copies on loan is refused.",
-             [u] {
-                 const std::string id = trimText(u->formValues[0]);
+    openForm(ui, "Edit a book",
+             {"Book ID", "Title", "Author", "Brief", "Topics", "Copies"},
+             {book, title, author, brief, topics, copies},
+             "Changing the Book ID moves the loan references too. ID = 2 letters + 3 digits.",
+             [u, book] {
+                 const std::string newId = trimText(u->formValues[0]);
                  try {
-                     editBook(u->state, id, trimText(u->formValues[1]),
-                              trimText(u->formValues[2]), trimText(u->formValues[3]),
-                              number(trimText(u->formValues[4]), 1, 9999));
-                     afterChange(*u, "Updated " + id);
+                     requireBookIdFormat(newId);
+                     updateBook(u->state, book, newId,
+                                trimText(u->formValues[1]),
+                                trimText(u->formValues[2]),
+                                trimText(u->formValues[3]),
+                                number(trimText(u->formValues[5]), 1, 9999),
+                                u->formValues[4]);
+                     afterChange(*u, "Updated " + newId);
                  } catch (const std::exception& error) {
                      u->formError = error.what();
                  }
              });
 }
 
-void openTopicsForm(Ui& ui, const std::string& book) {
+void openDeleteBookConfirm(Ui& ui, const std::string& book) {
     Ui* u = &ui;
-    std::string topics;
     const auto found = ui.state.books.find(book);
-    if (found != ui.state.books.end()) topics = topicList(found->second.topics);
-    openForm(ui, "Edit the topics", {"Book ID", "Topics"}, {book, topics},
-             "Comma-separated; a blank list clears the topics.",
-             [u] {
-                 const std::string id = trimText(u->formValues[0]);
-                 try {
-                     setTopics(u->state, id, u->formValues[1]);
-                     afterChange(*u, "Topics updated for " + id);
-                 } catch (const std::exception& error) {
-                     u->formError = error.what();
-                 }
-             });
+    if (found == ui.state.books.end()) return;
+    const Book& target = found->second;
+    std::vector<std::string> lines{
+        "Book      " + target.title + " (" + target.id + ")",
+        "Author    " + target.author,
+        "Copies    " + std::to_string(target.copies),
+        "This removes the title from the catalog.",
+    };
+    askConfirm(*u, "Confirm deletion", std::move(lines), [u, book] {
+        try {
+            deleteBook(u->state, book);
+            afterChange(*u, "Deleted book " + book);
+            closeConfirm(*u);
+        } catch (const std::exception& error) {
+            closeConfirm(*u);
+            setStatus(*u, error.what(), true);
+        }
+    });
 }
 
 void openAddUserForm(Ui& ui) {
@@ -1293,6 +1320,29 @@ void openEditUserForm(Ui& ui, const std::string& user) {
                      u->formError = error.what();
                  }
              });
+}
+
+void openDeleteUserConfirm(Ui& ui, const std::string& user) {
+    Ui* u = &ui;
+    const auto found = ui.state.users.find(user);
+    if (found == ui.state.users.end()) return;
+    const User& target = found->second;
+    std::vector<std::string> lines{
+        "User      " + target.name + " (" + target.id + ")",
+        "Tier      " + tierName(target.tier),
+        "Contact   " + target.contact,
+        "This removes the reader from the system.",
+    };
+    askConfirm(*u, "Confirm deletion", std::move(lines), [u, user] {
+        try {
+            deleteUser(u->state, user);
+            afterChange(*u, "Deleted user " + user);
+            closeConfirm(*u);
+        } catch (const std::exception& error) {
+            closeConfirm(*u);
+            setStatus(*u, error.what(), true);
+        }
+    });
 }
 
 void openDateForm(Ui& ui) {
@@ -1373,7 +1423,7 @@ void openBookActions(Ui& ui, const std::string& bookId) {
         {"Reserve", [u, id] { openReserveForm(*u, id); }}};
     if (ui.role == Role::Admin) {
         actions.push_back({"Edit book", [u, id] { openEditBookForm(*u, id); }});
-        actions.push_back({"Edit topics", [u, id] { openTopicsForm(*u, id); }});
+        actions.push_back({"Delete book", [u, id] { openDeleteBookConfirm(*u, id); }});
     }
     openRecordAction(ui, book.title,
                      {"Author    " + book.author,
@@ -1402,8 +1452,10 @@ void openUserActions(Ui& ui, const std::string& userId) {
         {"Borrow book", [u, id] { openBorrowForm(*u, "", id); }},
         {"Return book", [u, id] { openReturnForm(*u, "", id); }},
         {"Renew book", [u, id] { openRenewForm(*u, "", id); }}};
-    if (ui.role == Role::Admin)
+    if (ui.role == Role::Admin) {
         actions.push_back({"Edit user", [u, id] { openEditUserForm(*u, id); }});
+        actions.push_back({"Delete user", [u, id] { openDeleteUserConfirm(*u, id); }});
+    }
     openRecordAction(ui, user.name,
                      {"ID        " + user.id,
                       "Tier      " + tierName(user.tier),
@@ -1919,10 +1971,6 @@ Component buildCatalog(Ui& ui) {
     searchOption.on_change = [u] { u->catalogSelected = 0; };
     ui.bookSearchInput = Input(&ui.catalogSearch,
                                "search title, author, id or topic", searchOption);
-    auto clear = Button("Clear search", [u] {
-        u->catalogSearch.clear();
-        u->catalogSelected = 0;
-    }, boxButton());
     auto borrow = Button("Borrow", [u] {
         refreshCatalog(*u);
         openBorrowForm(*u, catalogBookId(*u));
@@ -1931,15 +1979,18 @@ Component buildCatalog(Ui& ui) {
         refreshCatalog(*u);
         openReserveForm(*u, catalogBookId(*u));
     }, boxButton());
+    auto addBook = Maybe(Button("Add book", [u] { openAddBookForm(*u); },
+                                boxButton()), admin);
     auto editBook = Maybe(Button("Edit book", [u] {
         refreshCatalog(*u);
         openEditBookForm(*u, catalogBookId(*u));
     }, boxButton()), admin);
-    auto editTopics = Maybe(Button("Edit topics", [u] {
+    auto deleteBook = Maybe(Button("Delete book", [u] {
         refreshCatalog(*u);
-        openTopicsForm(*u, catalogBookId(*u));
+        openDeleteBookConfirm(*u, catalogBookId(*u));
     }, boxButton()), admin);
-    auto actions = Container::Horizontal({borrow, reserve, editBook, editTopics, clear});
+    auto actions = Container::Horizontal({borrow, reserve, addBook, editBook,
+                                          deleteBook});
     ui.pageActionStarts[1] = borrow;
     MenuOption catalogOption = MenuOption::Vertical();
     catalogOption.on_enter = [u] {
@@ -1998,7 +2049,12 @@ Component buildUsers(Ui& ui) {
         refreshUsers(*u);
         openEditUserForm(*u, selectedUserId(*u));
     }, boxButton()), admin);
-    auto actions = Container::Horizontal({borrowBook, giveBack, renew, edit, add});
+    auto remove = Maybe(Button("Delete user", [u] {
+        refreshUsers(*u);
+        openDeleteUserConfirm(*u, selectedUserId(*u));
+    }, boxButton()), admin);
+    auto actions = Container::Horizontal({borrowBook, giveBack, renew, edit,
+                                          add, remove});
     ui.pageActionStarts[2] = borrowBook;
     MenuOption userOption = MenuOption::Vertical();
     userOption.on_enter = [u] {

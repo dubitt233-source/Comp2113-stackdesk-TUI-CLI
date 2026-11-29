@@ -558,3 +558,6 @@ That separation pays for itself in testing and maintenance:
 3. `renderFrame` builds the components and renders them, but never calls the event loop.
    Which parts of the component API does that skip, and what kind of bugs — focus order,
    key handling, quitting — can therefore only be found by running the interactive UI?
+
+Admin edits go through one domain function, updateBook, so a changed Book ID moves the map entry, the hold queue and every loan reference before any field is written; deleting a book or reader is guarded by the same active-loan/hold rules. The Catalog and Users action bars are ordinary Container::Horizontal rows, so adding admin buttons only changes the row and the existing focus chain picks them up automatically. Book IDs are validated in the dialog layer as exactly two letters plus three digits.
+

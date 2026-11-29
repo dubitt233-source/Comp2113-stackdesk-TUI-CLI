@@ -150,8 +150,8 @@ a terminal, and the Makefile supplies the include path and the threading flag.
 | Screen       | Contents                                                                                                                                                                                                             |
 | ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Overview     | Web-UI-style dashboard: four metric cards (catalog titles, available copies, active loans with the overdue note, ready for pickup with the waiting count), catalog at a glance, pickup queue, loan policies, and quick actions (New loan, Add book/user for admin, open Catalog/Circulation). |
-| Catalog      | Searchable book table with copies, copies left, copies on loan and queue length. A detail view shows the brief, topics and the reservation queue, and offers borrow/reserve; admin can edit the book and its topics. |
-| Users        | Searchable user table with tier and open/overdue counts. Below the reader summary the detail shows one **Loan history** area with three foldable groups under a single shared Book/Borrowed/Due/Rnw/Status header: **Current reservation** first (book id under Book and `queue position N` under Status), then **Currently borrowed**, then **Past loans**. Rows are selectable: Enter on a reservation offers Cancel reservation, on an open loan offers Return book/Renew book, and on a past loan offers Show Record, which switches to the Circulation Returned tab with that record selected. Right/Left move between the user list and this foldable area. Offers borrow/return/renew; admin can edit the user. |
+| Catalog      | Searchable book table with copies, copies left, copies on loan and queue length. A detail view shows the brief, topics and the reservation queue, and offers borrow/reserve; admin can add a book, edit one (title, author, brief, topics, copies and its 5-character Book ID) or delete one. |
+| Users        | Searchable user table with tier and open/overdue counts. Below the reader summary the detail shows one **Loan history** area with three foldable groups under a single shared Book/Borrowed/Due/Rnw/Status header: **Current reservation** first (book id under Book and `queue position N` under Status), then **Currently borrowed**, then **Past loans**. Rows are selectable: Enter on a reservation offers Cancel reservation, on an open loan offers Return book/Renew book, and on a past loan offers Show Record, which switches to the Circulation Returned tab with that record selected. Right/Left move between the user list and this foldable area. Offers borrow/return/renew; admin can edit or delete the user. |
 | Circulation  | Loan register showing the book title, reader name, borrowed date, due date and a one-line status such as `5d overdue`, `due in 9d` or `returned 2026-11-20`. A record search box sits at the right of the filter row and narrows the current tab by book or reader id/name. Filter buttons **Active** / **Recent** / **Returned**: Active has foldable *Overdue* and *On loan* groups (overdue first, oldest due date, then on loan due soonest); Recent sorts newest borrow first, with a later same-day checkout on top; Returned sorts newest return first, with a later same-day return on top. Borrow, return, renew, and (admin) set the desk date or hit **Reset Time** to return to today's real date. |
 | Reservations | Searchable list of titles (title, author, id or topic) with each title's FIFO queue, position and pickup promise; join or cancel a reservation. The queue table lists each reader as Full Name (ID) with the status to its right, and the "Pick a title to see its FIFO reservation queue." hint sits below the two buttons. |
 | Reports      | Export a CSV report for one user, for all users, or an inventory/queue summary.                                                                                                                                      |
@@ -213,10 +213,12 @@ The Catalog, Users, Circulation and Reservations search rows end with an amber
 `(Shift + Up)` hint, and the sidebar shows an orange `(Shift + Left)` pinned to its
 bottom-left corner.
 
-Forms — add book, add user, edit book, edit user, edit topics, set desk date, borrow,
-return, renew, join the waiting queue and cancel a reservation — open as modal dialogs
-with labelled text fields and Submit/Cancel buttons. Invalid input is reported inline in
-red and does not close the dialog.
+Forms — add book, add user, edit book, edit user, delete book, delete user, set desk date,
+borrow, return, renew, join the waiting queue and cancel a reservation — open as modal
+dialogs with labelled text fields and Submit/Cancel buttons. Invalid input is reported
+inline in red and does not close the dialog. Book IDs are exactly **2 letters + 3 digits**
+(e.g. `BK101`); editing the ID moves the book's loans and hold queue to the new id.
+Deleting a book or reader is refused while it still has an active loan or reservation.
 
 The dialogs that ask for a book or a reader — Borrow, Return, Renew, Join the waiting
 queue and Cancel a reservation — use live searches instead of plain id boxes, the same
@@ -252,10 +254,11 @@ chosen, and a rejected action shows its reason back in the form.
 
 Pressing `Enter` on a row opens a small **Record actions** box for the selected record on
 every list screen except Reports and Overview: Catalog offers Borrow and Reserve (plus
-Edit book/Edit topics in Admin mode), Users offers Borrow book, Return book and Renew
-book (plus Edit user in Admin mode), Circulation offers Return and Renew for that loan,
-and Reservations offers Join the queue and Cancel a reservation for that title. These are
-the same actions as the buttons below the list, already matched to the selected record.
+Add book/Edit book/Delete book in Admin mode), Users offers Borrow book, Return book and
+Renew book (plus Add user/Edit user/Delete user in Admin mode), Circulation offers Return
+and Renew for that loan, and Reservations offers Join the queue and Cancel a reservation
+for that title. These are the same actions as the buttons below the list, already matched
+to the selected record.
 
 On the Circulation screen, `Active`, `Recent` and `Returned` are buttons: move to one and
 press `Enter` (or click it) to switch the register. In the Active view the `Overdue` and

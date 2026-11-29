@@ -1,9 +1,9 @@
 # StackDesk System Testing Report
 
-The terminal desk passed **83 of 83** automated checks on Linux with GCC 13 and the
-`-std=c++17 -pedantic-errors` flags. The 42 domain checks cover borrowing, returns,
+The terminal desk passed **95 of 95** automated checks on Linux with GCC 13 and the
+`-std=c++17 -pedantic-errors` flags. The 50 domain checks cover borrowing, returns,
 same-day return ordering, limits and reservations;
-thirty-seven headless TUI checks cover the overview dashboard and the circulation register,
+forty-one headless TUI checks cover the overview dashboard and the circulation register,
 and four lock-lifecycle checks cover the database lock. The test
 suite is itself a
 C++ program (`tests/run_tests.cpp`) linked against the same library objects as the
@@ -14,7 +14,7 @@ make test
 ~~~
 
 The counts were confirmed on Ubuntu 24.04.1 (WSL2) with g++ 13.3.0 and re-run on
-Windows/MinGW with g++ 15.2.0; both builds reported `83 passed, 0 failed`.
+Windows/MinGW with g++ 15.2.0; both builds reported `95 passed, 0 failed`.
 
 ## Test strategy
 
@@ -95,6 +95,14 @@ is wrong.
 | same-day returns follow the loan log | Two returns on the same day keep a stable, log-based order. |
 | userHistory order is deterministic | Repeated calls return the same row order. |
 | allLoans agrees with userHistory | The register and the Users detail use the same same-day order. |
+| edit book can change the book id | Renaming a book moves the map entry and keeps the fields. |
+| edit book updates fields and topics together | Title, author, brief, copies and topics change in one call. |
+| renaming a book rewrites loan references | Open loans and reader history follow the new book id. |
+| delete book removes the title | A book with no active loan or hold is removed. |
+| cannot delete a book with an active loan | Deleting a borrowed title is refused. |
+| delete user removes the reader | A reader with no loan or hold is removed. |
+| cannot delete a user with an open loan | Deleting a borrower is refused. |
+| cannot delete a user with a reservation | Deleting a reader waiting in a queue is refused. |
 | student capped at three titles | The fourth simultaneous borrow is refused. |
 
 ### Renewal
@@ -149,7 +157,7 @@ A missing primary with a backup present is refused instead of starting empty.
 
 ### TUI frame checks (headless, part of `make test`)
 
-These thirty-seven checks render `App::renderTuiFrame(width, 34, section, filter)` from a
+These forty-one checks render `App::renderTuiFrame(width, 34, section, filter)` from a
 seeded temporary database. Nothing is displayed and no key is pressed.
 
 | Check | Expected behaviour |
@@ -163,6 +171,10 @@ seeded temporary database. Nothing is displayed and no key is pressed.
 | TUI catalog frame has the search box | The catalog frame contains `Search`. |
 | TUI catalog search row shows the Shift+Up hint | The catalog search row contains `(Shift + Up)`. |
 | TUI catalog action bar shows the Shift+Down hint | The catalog action bar contains `(Shift + Down)`. |
+| TUI catalog has an Add book button | Admin rendering shows the `Add book` button. |
+| TUI catalog has a Delete book button | Admin rendering shows the `Delete book` button. |
+| TUI catalog drops Clear search and Edit topics | Neither `Clear search` nor `Edit topics` appears. |
+| TUI users page has a Delete user button | Admin rendering shows the `Delete user` button. |
 | TUI frame has the section menu | The frame contains `Reservations`, proving the sidebar is drawn. |
 | TUI reservations frame has the search box | The reservations frame contains the `search title, author, id or topic` placeholder. |
 | TUI reservations search row shows the Shift+Up hint | The reservations search row contains `(Shift + Up)`. |
@@ -255,17 +267,17 @@ the same layout is asserted deterministically by the frame checks above.
 
 ## Results
 
-All 83 checks passed:
+All 95 checks passed:
 
 ~~~
 $ make test
-83 passed, 0 failed
+95 passed, 0 failed
 ~~~
 
 The build is warning-free under `-std=c++17 -pedantic-errors -I. -O2 -Wall -Wextra
 -Wpedantic` (with `-pthread` added for the TUI translation unit and the final link) on
 Ubuntu 24.04.1 with g++ 13.3.0. The vendored header is addressed by its
-repository-relative path, so no extra include flag is needed. The 42 domain, thirty-seven
-TUI and four lock checks also reported `83 passed, 0 failed` on Windows/MinGW g++ 15.2.0,
+repository-relative path, so no extra include flag is needed. The 50 domain, forty-one
+TUI and four lock checks also reported `95 passed, 0 failed` on Windows/MinGW g++ 15.2.0,
 where only the third-party translation unit relaxes `-pedantic-errors` to work around the
 vendored header's `NOMINMAX` redefinition.

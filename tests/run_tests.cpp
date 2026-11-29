@@ -105,6 +105,50 @@ void testSameDayReturnOrder() {
           "allLoans agrees with userHistory on same-day returns");
 }
 
+// Admin edits: a book id can change and every loan follows it; books and users
+// can be deleted only when no active loan or hold depends on them.
+void testAdminEdits() {
+    State s = sample();
+    Policies rules;
+    updateBook(s, "B2", "ZZ900", "New Two", "Writer", "Brief", 3,
+               "c++, testing");
+    check(!s.books.count("B2") && s.books.count("ZZ900"),
+          "edit book can change the book id");
+    check(s.books.at("ZZ900").title == "New Two" &&
+              s.books.at("ZZ900").topics.size() == 2,
+          "edit book updates fields and topics together");
+    State loan = sample();
+    borrowBook(loan, rules, "B1", "S1");
+    updateBook(loan, "B1", "AA111", "Title One", "Author A",
+               "An introduction.", 1, "");
+    check(loan.loans.at(0).book == "AA111" &&
+              userHistory(loan, "S1").at(0).book == "AA111",
+          "renaming a book rewrites loan references");
+    State erased = sample();
+    addBook(erased, "ZZ999", "Temporary", "Writer", "", 1);
+    deleteBook(erased, "ZZ999");
+    check(!erased.books.count("ZZ999"), "delete book removes the title");
+    expectThrow([&] {
+        State x = sample();
+        borrowBook(x, rules, "B1", "S1");
+        deleteBook(x, "B1");
+    }, "cannot delete a book with an active loan");
+    State noUser = sample();
+    deleteUser(noUser, "S1");
+    check(!noUser.users.count("S1"), "delete user removes the reader");
+    expectThrow([&] {
+        State x = sample();
+        borrowBook(x, rules, "B1", "S1");
+        deleteUser(x, "S1");
+    }, "cannot delete a user with an open loan");
+    expectThrow([&] {
+        State x = sample();
+        borrowBook(x, rules, "B1", "F1");
+        reserve(x, "B1", "S1");
+        deleteUser(x, "S1");
+    }, "cannot delete a user with a reservation");
+}
+
 void testLoanLimit() {
     State s = sample();
     Policies rules;
@@ -253,6 +297,16 @@ void testTuiFrame(const fs::path& folder) {
           "TUI catalog search row shows the Shift+Up hint");
     check(catalog.find("(Shift + Down)") != std::string::npos,
           "TUI catalog action bar shows the Shift+Down hint");
+    check(catalog.find("Add book") != std::string::npos,
+          "TUI catalog has an Add book button");
+    check(catalog.find("Delete book") != std::string::npos,
+          "TUI catalog has a Delete book button");
+    check(catalog.find("Clear search") == std::string::npos &&
+              catalog.find("Edit topics") == std::string::npos,
+          "TUI catalog drops Clear search and Edit topics");
+    const std::string users = app.renderTuiFrame(160, 34, 2);
+    check(users.find("Delete user") != std::string::npos,
+          "TUI users page has a Delete user button");
     check(catalog.find("Reservations") != std::string::npos, "TUI frame has the section menu");
     const std::string reservations = app.renderTuiFrame(110, 34, 4);
     check(reservations.find("search title, author, id or topic") != std::string::npos,
@@ -402,6 +456,7 @@ int main() {
     testCatalog();
     testBorrowReturn();
     testSameDayReturnOrder();
+    testAdminEdits();
     testLoanLimit();
     testRenewal();
     testOverdue();

@@ -50,4 +50,17 @@ void editUser(State& s, const std::string& id, const std::string& name,
     u.contact = contact;
     u.tier = tier;
 }
+
+void deleteUser(State& s, const std::string& id) {
+    require(s.users.count(id), "unknown user " + id);
+    for (const Loan& loan : s.loans)
+        if (loan.user == id && !loan.closed)
+            throw std::runtime_error("user has an open loan; return it first");
+    for (const auto& item : s.books)
+        for (const Hold& hold : item.second.holds)
+            if (hold.user == id)
+                throw std::runtime_error(
+                    "user has a reservation; cancel it first");
+    s.users.erase(id);
+}
 }
