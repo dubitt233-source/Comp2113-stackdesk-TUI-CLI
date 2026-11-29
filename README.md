@@ -172,7 +172,7 @@ a main panel, and a status footer showing the result of the last action.
 | Tab / Shift+Tab | Move to the next or previous control in the current panel.                                                                 |
 | Left / Right    | Move between the sidebar and the main panel.                                                                               |
 | Enter           | Open the highlighted section, or activate the focused button; in a form, move to the next field or submit on the last one. |
-| Esc             | Return to the section menu, or close a dialog.                                                                             |
+| Esc             | Return to the section menu, close a dialog, or close the help overlay (its Close button or Enter work too).                 |
 | F1              | Open or close the help overlay.                                                                                            |
 | F2              | Switch between User and Admin mode.                                                                                        |
 | F10             | Quit.                                                                                                                      |

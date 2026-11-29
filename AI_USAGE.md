@@ -127,6 +127,13 @@ found only by compiling and running:
   stores the owner process id; on start the id is checked for liveness, a stale directory
   is moved aside atomically and recovered, and only a lock owned by a running process is
   refused. Four regression checks in `tests/run_tests.cpp` cover both halves.
+- **A modal without a focusable child swallowed keys.** The Help overlay was a bare
+  `Renderer` wrapped only in `CatchEvent`, so FTXUI treated the modal as non-focusable and
+  never routed `Esc`, `Enter` or `F1` to it: the guide opened, but only `F10` worked, which
+  quit the whole desk. The fix gives the overlay a real `Close (Esc)` button as its child
+  and calls `TakeFocus()` on it when the guide opens; `Esc`, `Enter` and another `F1` now
+  all close it. Found by driving a pseudo-terminal with `F1` followed by `Esc`, which the
+  headless frame checks cannot exercise.
 - **What a frame cannot show.** The paths that need the actual event loop — startup and
   F10 quit, the help overlay, the F2 role switch, a borrow typed entirely through the
   modal form and saved to the snapshot, and the piped fallback to the line-based menu —
@@ -201,3 +208,5 @@ pass and the build stays warning-free under `-Wall -Wextra -Wpedantic` with
   like the Overdue/On loan groups in Circulation."
 - "Show the Book/Borrowed/Due/Rnw/Status column labels only once under Loan history, so
   the foldable groups list only their records."
+- "When I press F1 the Help page opens but Esc does not close it; make Esc (or Enter /
+  another F1) leave the help overlay instead of requiring F10."

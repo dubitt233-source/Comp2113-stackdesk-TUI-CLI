@@ -418,6 +418,14 @@ supplies only its own labels (`openBookActions`, `openUserActions`, `openHoldAct
 `openLoanAction`) and the callbacks open exactly the same dialogs as the bottom buttons, so
 no action logic is duplicated between the two entry points.
 
+One FTXUI detail matters for overlays: a `Modal` only receives key events when its content
+is focusable. `ContainerBase::OnEvent` returns early when `!Focused()`, and `Focusable()`
+walks the child tree, so a help overlay that was just a `Renderer` kept its `CatchEvent`
+handler (and its Esc/Enter handling) unreachable — `F10`, caught outside the modal, remained
+the only working key. Adding a real `Close (Esc)` button as the overlay's child and calling
+`TakeFocus()` on it when the overlay opens makes the modal focusable, after which the
+`CatchEvent` sees `Esc`, `Enter` and `F1` normally.
+
 The same `InputOption::cursor_position` pointer that lets the suggestion code place the
 cursor after a chosen record is also what makes dialog arrow navigation possible.
 `buildForm` wraps its vertical container in a `CatchEvent` that defines one cyclic list of

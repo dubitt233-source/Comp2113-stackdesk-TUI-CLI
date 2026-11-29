@@ -192,6 +192,7 @@ struct Ui {
     Component confirmView;
     Component confirmFirst;
     Component helpView;
+    Component helpClose;
     Component sidebar;
     Component content;
 
@@ -2324,7 +2325,9 @@ Component buildForm(Ui& ui) {
 
 Component buildHelp(Ui& ui) {
     Ui* u = &ui;
-    auto view = Renderer([u] {
+    ui.helpClose = Button("Close (Esc)", [u] { u->helpOpen = false; },
+                          boxButton());
+    auto view = Renderer(ui.helpClose, [u] {
         Elements body;
         body.push_back(text(" StackDesk keyboard guide ") | bold | color(Color::Cyan));
         body.push_back(separator());
@@ -2339,8 +2342,13 @@ Component buildHelp(Ui& ui) {
         body.push_back(separator());
         body.push_back(text("Admin mode adds book and user editing, topic editing and the desk date.") | dim);
         body.push_back(text("The line-based menu is still available with --cli.") | dim);
+        body.push_back(separator());
+        body.push_back(hbox({u->helpClose->Render(),
+                             text("   or press Esc / Enter") | dim}));
         return vbox(std::move(body)) | border | size(WIDTH, LESS_THAN, 84);
     });
+    // A focusable child (the Close button) is required: FTXUI only routes key
+    // events to a modal whose content has something focusable.
     view |= CatchEvent([u](Event event) {
         if (event == Event::Escape || event == Event::Return ||
             event == Event::F1) {
@@ -2360,8 +2368,10 @@ Component buildSidebar(Ui& ui) {
     };
     auto roleButton = Button("Switch role (F2)", [u] { toggleRole(*u); },
                              ButtonOption::Ascii());
-    auto helpButton = Button("Help (F1)", [u] { u->helpOpen = true; },
-                             ButtonOption::Ascii());
+    auto helpButton = Button("Help (F1)", [u] {
+        u->helpOpen = true;
+        if (u->helpClose) u->helpClose->TakeFocus();
+    }, ButtonOption::Ascii());
     auto quitButton = Button("Quit (F10)", [u] { u->quit(); },
                              ButtonOption::Ascii());
     ui.sidebarMenu = focusSwitch(Menu(&ui.sections, &ui.section, option),
@@ -2413,7 +2423,12 @@ Component buildRoot(Ui& ui) {
             return true;
         }
         if (event == Event::F1) {
-            if (!u->formOpen) u->helpOpen = !u->helpOpen;
+            if (!u->formOpen) {
+                u->helpOpen = !u->helpOpen;
+                // The help overlay needs a focusable child (its Close button)
+                // for FTXUI to route later key events to it.
+                if (u->helpOpen && u->helpClose) u->helpClose->TakeFocus();
+            }
             return true;
         }
         if (event == Event::F2) {

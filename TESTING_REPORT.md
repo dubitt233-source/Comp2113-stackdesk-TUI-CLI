@@ -207,7 +207,9 @@ record search box filtering the current tab by book title, book id and reader na
 reservations search box filtering the title list by title, author, id and topic, the
 queue hint remaining below the buttons, the queue table showing `Full Name (ID)` with
 the status column clear to its right, and the Users loan history folding its Currently
-borrowed and Past loans groups independently under one shared column header; the
+borrowed and Past loans groups independently under one shared column header; the help
+overlay opening and closing with Esc, Enter and another F1, and the main UI still
+responding afterwards; the
 final-check box for borrow, return, renew, join-the-queue and cancel-reservation (with
 Confirm applying the action, Cancel returning to the form, and the Book/User labels
 carrying their ids in parentheses); the record-action popup
