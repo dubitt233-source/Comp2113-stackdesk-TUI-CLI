@@ -23,6 +23,7 @@
 #include "app.h"
 #include "desk.h"
 #include "storage.h"
+#include "tui.h"
 
 namespace desk {
 namespace {
@@ -34,6 +35,12 @@ constexpr int kListWidth = 36;
 // How many rows a searchable field in a dialog shows at once. The full data set
 // can be narrowed by typing, so a compact window is enough.
 constexpr int kPickerRows = 5;
+
+// Column widths of the loan register. Together with the two-space separators
+// this fits the panel on an 80-column terminal and expands with the window.
+constexpr int kLoanBookWidth = 20;
+constexpr int kLoanReaderWidth = 11;
+constexpr int kLoanStatusWidth = 19;
 
 // A field that is a live search instead of plain text: the value is the id, and
 // the label list under the field is rebuilt from the current search text.
@@ -232,15 +239,70 @@ void refreshUsers(Ui& ui) {
                               static_cast<int>(ui.userIds.size()) - 1);
 }
 
+// --- loan register --------------------------------------------------------
+// The circulation screen shows titles, reader names and dates rather than the
+// ids kept in the snapshot, like the Web UI version of the desk.
+std::string bookTitleOf(const Ui& ui, const std::string& id) {
+    const auto found = ui.state.books.find(id);
+    return found == ui.state.books.end() ? id : found->second.title;
+}
+
+std::string readerNameOf(const Ui& ui, const std::string& id) {
+    const auto found = ui.state.users.find(id);
+    return found == ui.state.users.end() ? id : found->second.name;
+}
+
+// One-line status, close to the wording of the Web UI: "5d overdue",
+// "due today", "due in 9d", "returned 2026-11-20" or "late ret 2026-11-20".
+std::string loanStatusText(const Ui& ui, const LoanRow& row) {
+    if (row.closed) {
+        if (row.due < row.returned) return "late ret " + row.returned.str();
+        return "returned " + row.returned.str();
+    }
+    if (row.daysLate > 0) return std::to_string(row.daysLate) + "d overdue";
+    const int daysLeft = row.due - ui.state.day;
+    if (daysLeft == 0) return "due today";
+    return "due in " + std::to_string(daysLeft) + "d";
+}
+
+std::string loanCell(const std::string& text, int width) {
+    return tui::padRight(shortText(text, static_cast<std::size_t>(width)), width);
+}
+
+// One register row. The same widths are used by the header so the table lines
+// up; the menu adds the two-character selection prefix to every row.
+std::string loanRowLine(const Ui& ui, const LoanRow& row) {
+    return loanCell(bookTitleOf(ui, row.book), kLoanBookWidth) + "  " +
+           loanCell(readerNameOf(ui, row.user), kLoanReaderWidth) + "  " +
+           row.issued.str() + "  " + row.due.str() + "  " +
+           loanCell(loanStatusText(ui, row), kLoanStatusWidth);
+}
+
+std::string loanHeaderLine() {
+    return loanCell("Book", kLoanBookWidth) + "  " +
+           loanCell("Reader", kLoanReaderWidth) + "  " +
+           loanCell("Borrowed", 10) + "  " + loanCell("Due", 10) + "  " +
+           loanCell("Status", kLoanStatusWidth);
+}
+
 void refreshLoans(Ui& ui) {
     ui.loanRows = allLoans(ui.state);
+    // Same register order as the Web UI: open loans first (overdue before the
+    // rest because they are the oldest due dates), then returned loans most
+    // recent first. The id comparison makes rows with equal dates stable.
+    std::stable_sort(ui.loanRows.begin(), ui.loanRows.end(),
+                     [](const LoanRow& a, const LoanRow& b) {
+        if (a.closed != b.closed) return !a.closed;
+        if (a.closed) {
+            if (!(a.returned == b.returned)) return b.returned < a.returned;
+        } else if (!(a.due == b.due)) {
+            return a.due < b.due;
+        }
+        if (a.book != b.book) return a.book < b.book;
+        return a.user < b.user;
+    });
     ui.loanLabels.clear();
-    for (const LoanRow& row : ui.loanRows) {
-        std::string label = row.book + "  " + row.user + "  " + row.status;
-        if (label.size() < 32) label += std::string(32 - label.size(), ' ');
-        label += row.due.str();
-        ui.loanLabels.push_back(label);
-    }
+    for (const LoanRow& row : ui.loanRows) ui.loanLabels.push_back(loanRowLine(ui, row));
     if (ui.loanLabels.empty()) ui.loanLabels.push_back("(no loans recorded)");
     ui.loanSelected = clampTo(ui.loanSelected, 0,
                               static_cast<int>(ui.loanLabels.size()) - 1);
@@ -822,26 +884,6 @@ Element userDetail(const Ui& ui, const UserRow* user) {
     return vbox(std::move(body));
 }
 
-Element loanDetail(const LoanRow* loan) {
-    if (!loan) return text("No loan selected.") | dim;
-    const Color statusColor = loan->daysLate > 0 ? Color::Red
-                              : (loan->closed ? Color::GrayDark : Color::Green);
-    Elements body;
-    body.push_back(text("Loan") | bold | color(Color::Cyan));
-    body.push_back(separator());
-    body.push_back(text("Book      " + loan->book));
-    body.push_back(text("User      " + loan->user + "  (" + tierName(loan->tier) + ")"));
-    body.push_back(text("Borrowed  " + loan->issued.str()));
-    body.push_back(text("Due       " + loan->due.str()));
-    body.push_back(text("Renewals  " + std::to_string(loan->renewals)));
-    body.push_back(text("Status    " + loan->status) | color(statusColor));
-    if (loan->closed) body.push_back(text("Returned  " + loan->returned.str()));
-    if (loan->daysLate > 0)
-        body.push_back(text(std::to_string(loan->daysLate) + " day(s) overdue") |
-                       color(Color::Red));
-    return vbox(std::move(body));
-}
-
 Element holdDetail(const Ui& ui, const BookRow* book) {
     if (!book) return text("No book in the catalog.") | dim;
     Elements body;
@@ -1044,18 +1086,23 @@ Component buildCirculation(Ui& ui) {
             else if (loan.daysLate > 0) ++overdue;
             else ++active;
         }
-        const LoanRow* loan = selectedLoan(*u);
         Elements body;
         body.push_back(hbox({text("Active " + std::to_string(active)) | bold,
                              text("   Overdue " + std::to_string(overdue)) |
                                  color(overdue > 0 ? Color::Red : Color::Green),
                              text("   Returned " + std::to_string(returned)) | dim}));
         body.push_back(separator());
-        body.push_back(hbox({u->loanMenu->Render() | border |
-                                 size(WIDTH, EQUAL, kListWidth + 10),
-                             loanDetail(loan) | border | flex}) | flex);
+        if (u->loanRows.empty()) {
+            body.push_back(text("No loans recorded. Use Borrow to check a title out.") | dim);
+        } else {
+            // A one-line table: the menu rows above the action bar, with the
+            // column header kept in step with the same fixed widths.
+            body.push_back(hbox({text("  " + loanHeaderLine()) | bold, filler()}));
+            body.push_back(u->loanMenu->Render() | border | flex);
+        }
         body.push_back(separator());
         body.push_back(actions->Render());
+        body.push_back(text("Overdue first (oldest due), then loans due soonest, then returned most recent.") | dim);
         return vbox(std::move(body)) | flex;
     });
 }

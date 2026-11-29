@@ -43,6 +43,9 @@ Tools used:
 9. **Searchable dialog fields.** Making the Book and User fields of the Borrow dialog
    live searches over the catalog and the roster, with filtered suggestions and
    keyboard selection, and adding the same Borrow action to the Users screen.
+10. **A circulation register like the Web UI.** Showing titles and reader names instead
+    of ids, both dates and a human status in one aligned table, ordered overdue first and
+    then by due date, with regression checks on the rendered frame.
 
 ## Critical reflection on verification
 
@@ -136,3 +139,6 @@ pass and the build stays warning-free under `-Wall -Wextra -Wpedantic` with
 - "Make the Book and User fields in the Borrow dialog work like search bars that narrow
   the options as I type, and add a Borrow book button to the Users page next to Return
   book."
+- "Keep the TUI, but make Circulation read like the Web UI version: show the borrowed and
+  due dates and the book title and reader name instead of ids, and sort the register the
+  way the Web UI does."

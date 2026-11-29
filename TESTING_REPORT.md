@@ -1,9 +1,10 @@
 # StackDesk System Testing Report
 
-The terminal desk passed **48 of 48** automated checks on Linux with GCC 13 and the
+The terminal desk passed **53 of 53** automated checks on Linux with GCC 13 and the
 `-std=c++17 -pedantic-errors` flags. The 39 existing domain checks are unchanged; five
-new headless TUI checks exercise the full-screen interface, and four lock-lifecycle
-checks cover the database lock. The test suite is itself a
+headless overview/catalog TUI checks and five circulation-register checks exercise the
+full-screen interface, and four lock-lifecycle checks cover the database lock. The test
+suite is itself a
 C++ program (`tests/run_tests.cpp`) linked against the same library objects as the
 application, so it needs no Python, shell, or other runtime. Run it with:
 
@@ -12,7 +13,7 @@ make test
 ~~~
 
 The counts were confirmed on Ubuntu 24.04.1 (WSL2) with g++ 13.3.0 and re-run on
-Windows/MinGW with g++ 15.2.0; both builds reported `48 passed, 0 failed`.
+Windows/MinGW with g++ 15.2.0; both builds reported `53 passed, 0 failed`.
 
 ## Test strategy
 
@@ -144,7 +145,7 @@ A missing primary with a backup present is refused instead of starting empty.
 
 ### TUI frame checks (headless, part of `make test`)
 
-These five checks render `App::renderTuiFrame(110, 34, section)` from a seeded temporary
+These ten checks render `App::renderTuiFrame(width, 34, section)` from a seeded temporary
 database. Nothing is displayed and no key is pressed.
 
 | Check | Expected behaviour |
@@ -154,6 +155,11 @@ database. Nothing is displayed and no key is pressed.
 | TUI frame is a full screen | The rendered frame is longer than 1,500 characters, so the layout filled the 110x34 screen. |
 | TUI catalog frame has the search box | The catalog frame contains `Search`. |
 | TUI frame has the section menu | The frame contains `Reservations`, proving the sidebar is drawn. |
+| circulation frame shows book titles | A seeded loan for BK101 is shown as `Practical C++`, not by its id. |
+| circulation frame shows reader names | The loan's reader S01 is shown as `Alex Chan`. |
+| circulation frame shows how many days a loan is overdue | With the desk date advanced to 2026-11-20, a loan due 2026-11-15 reads `5d overdue`. |
+| circulation frame sorts overdue before on-time loans | The `5d overdue` row appears before a `due in 9d` row. |
+| circulation frame shows names instead of ids | The raw id `BK101` does not appear on the circulation screen. |
 
 ### Lock lifecycle checks (part of `make test`)
 
@@ -183,17 +189,17 @@ layout is asserted deterministically by the frame checks above.
 
 ## Results
 
-All 48 checks passed:
+All 53 checks passed:
 
 ~~~
 $ make test
-48 passed, 0 failed
+53 passed, 0 failed
 ~~~
 
 The build is warning-free under `-std=c++17 -pedantic-errors -I. -O2 -Wall -Wextra
 -Wpedantic` (with `-pthread` added for the TUI translation unit and the final link) on
 Ubuntu 24.04.1 with g++ 13.3.0. The vendored header is addressed by its
-repository-relative path, so no extra include flag is needed. The 39 domain, five TUI and
-four lock checks also reported `48 passed, 0 failed` on Windows/MinGW g++ 15.2.0, where
+repository-relative path, so no extra include flag is needed. The 39 domain, ten TUI and
+four lock checks also reported `53 passed, 0 failed` on Windows/MinGW g++ 15.2.0, where
 only the third-party translation unit relaxes `-pedantic-errors` to work around the
 vendored header's `NOMINMAX` redefinition.

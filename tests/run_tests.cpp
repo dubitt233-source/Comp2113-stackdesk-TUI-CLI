@@ -214,6 +214,42 @@ void testTuiFrame(const fs::path& folder) {
     check(catalog.find("Search") != std::string::npos, "TUI catalog frame has the search box");
     check(catalog.find("Reservations") != std::string::npos, "TUI frame has the section menu");
 }
+
+// The circulation register must show titles, reader names and both dates, and
+// must put overdue loans before loans that are merely on time.
+void testTuiCirculation(const fs::path& folder) {
+    const fs::path db = folder / "circulation.db";
+    {
+        App::Options options;
+        options.database = db.string();
+        options.seed = true;
+        options.hasDate = true;
+        options.day = Date::parse("2026-11-01");
+        App app(options);
+    }
+    {
+        Storage storage(db);
+        State s = storage.load(Date::parse("2026-11-01"));
+        advanceDay(s, Date::parse("2026-11-20"));
+        storage.save(s);
+    }
+    App::Options options;
+    options.database = db.string();
+    App app(options);
+    const std::string frame = app.renderTuiFrame(120, 34, 3);
+    check(frame.find("Practical C++") != std::string::npos,
+          "circulation frame shows book titles");
+    check(frame.find("Alex Chan") != std::string::npos,
+          "circulation frame shows reader names");
+    check(frame.find("5d overdue") != std::string::npos,
+          "circulation frame shows how many days a loan is overdue");
+    const std::size_t late = frame.find("5d overdue");
+    const std::size_t onTime = frame.find("due in 9d");
+    check(late != std::string::npos && onTime != std::string::npos && late < onTime,
+          "circulation frame sorts overdue before on-time loans");
+    check(frame.find("BK101") == std::string::npos,
+          "circulation frame shows names instead of ids");
+}
 }
 
 int main() {
@@ -237,6 +273,7 @@ int main() {
     testReports();
     testCsvEscaping();
     testTuiFrame(folder);
+    testTuiCirculation(folder);
 
     fs::remove_all(folder, ignored);
     std::cout << "--------------------\n" << passed << " passed, " << failed << " failed\n";
