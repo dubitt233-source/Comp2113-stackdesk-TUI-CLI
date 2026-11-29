@@ -97,12 +97,17 @@ std::vector<LoanRow> userHistory(const State& s, const std::string& userId) {
         row.seq = static_cast<int>(i);
         rows.push_back(row);
     }
-    // Newest activity first: open loans, then most recently returned.
+    // Newest activity first: open loans, then most recently returned. The seq
+    // tie-breaker keeps same-day entries in a stable, log-based order.
     std::sort(rows.begin(), rows.end(), [](const LoanRow& a, const LoanRow& b) {
         const bool aClosed = a.closed, bClosed = b.closed;
         if (aClosed != bClosed) return !aClosed;
-        if (aClosed) return b.returned < a.returned;
-        return a.due < b.due;
+        if (aClosed) {
+            if (!(a.returned == b.returned)) return b.returned < a.returned;
+            return a.seq > b.seq;
+        }
+        if (!(a.due == b.due)) return a.due < b.due;
+        return a.seq < b.seq;
     });
     return rows;
 }
@@ -117,8 +122,12 @@ std::vector<LoanRow> allLoans(const State& s) {
     std::sort(rows.begin(), rows.end(), [](const LoanRow& a, const LoanRow& b) {
         const bool aClosed = a.closed, bClosed = b.closed;
         if (aClosed != bClosed) return !aClosed;
-        if (aClosed) return b.returned < a.returned;
-        return a.due < b.due;
+        if (aClosed) {
+            if (!(a.returned == b.returned)) return b.returned < a.returned;
+            return a.seq > b.seq;
+        }
+        if (!(a.due == b.due)) return a.due < b.due;
+        return a.seq < b.seq;
     });
     return rows;
 }

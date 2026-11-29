@@ -161,6 +161,7 @@ struct Ui {
     int onLoanSelected = 0;
     int recentSelected = 0;
     int returnedSelected = 0;
+    int returnedFocusedEntry = 0;
     std::string overdueHeaderLabel;
     std::string onLoanHeaderLabel;
 
@@ -518,7 +519,7 @@ Element loanMenuRow(const Ui& ui, const std::vector<LoanRow>& rows,
         return text(state.label);
     const LoanRow& row = rows[static_cast<std::size_t>(state.index)];
     Element line = hbox({
-        text(state.focused ? "> " : "  "),
+        text(state.active ? "> " : "  "),
         text(loanCell(bookTitleOf(ui, row.book), kLoanBookWidth)),
         text("  "),
         text(loanCell(readerNameOf(ui, row.user), kLoanReaderWidth)),
@@ -1341,11 +1342,13 @@ void resetDeskDate(Ui& ui) {
 void showReturnedRecord(Ui& ui, const LoanRow& loan) {
     ui.section = 3;
     ui.loanFilter = LoanFilter::Returned;
-    refreshLoans(ui);
+    ui.circulationSearch.clear();
     ui.returnedSelected = 0;
+    refreshLoans(ui);
     for (std::size_t i = 0; i < ui.returnedRows.size(); ++i) {
         if (ui.returnedRows[i].seq == loan.seq) {
             ui.returnedSelected = static_cast<int>(i);
+            ui.returnedFocusedEntry = static_cast<int>(i);
             break;
         }
     }
@@ -1633,16 +1636,17 @@ Element catalogDetail(const Ui& ui, const BookRow* book) {
 
 // Rows inside the Users loan-history menus: same shared header widths, with the
 // status token coloured and the selected row highlighted.
-Element userLoanRowElement(const Ui& ui, const LoanRow& loan, bool focused) {
+Element userLoanRowElement(const Ui& ui, const LoanRow& loan,
+                           const EntryState& state) {
     Element line = hbox({
-        text(focused ? "> " : "  "),
+        text(state.active ? "> " : "  "),
         text(tui::padRight(shortText(loan.book, 8), 8)),
         text(tui::padRight(shortText(loan.issued.str(), 11), 11)),
         text(tui::padRight(shortText(loan.due.str(), 11), 11)),
         text(tui::padRight(shortText(std::to_string(loan.renewals), 4), 4)),
         styledLoanStatus(ui, loan, 19),
     });
-    if (focused) line |= inverted;
+    if (state.focused) line |= inverted;
     return line;
 }
 
@@ -1652,7 +1656,7 @@ Element userReservationRowElement(const Ui& ui, const EntryState& state) {
         return text(state.label);
     const std::size_t index = static_cast<std::size_t>(state.index);
     Element line = hbox({
-        text(state.focused ? "> " : "  "),
+        text(state.active ? "> " : "  "),
         text(tui::padRight(shortText(ui.userReservationBookIds[index], 8), 8)),
         text(tui::padRight("", 11)),
         text(tui::padRight("", 11)),
@@ -1671,7 +1675,7 @@ Element userLoanMenuRow(const Ui& ui, const std::vector<LoanRow>& rows,
     if (state.index < 0 || static_cast<std::size_t>(state.index) >= rows.size())
         return text(state.label);
     return userLoanRowElement(ui, rows[static_cast<std::size_t>(state.index)],
-                              state.focused);
+                              state);
 }
 
 Element userDetail(const Ui& ui, const UserRow* user) {
@@ -2020,7 +2024,6 @@ Component buildUsers(Ui& ui) {
         return userReservationRowElement(*u, state);
     };
     reservationOption.on_enter = [u] {
-        refreshUserDetail(*u);
         if (u->userReservationLabels.empty()) return;
         const std::size_t index = static_cast<std::size_t>(clampTo(
             u->userReservationSelected, 0,
@@ -2041,7 +2044,6 @@ Component buildUsers(Ui& ui) {
         return userLoanMenuRow(*u, u->userOpenHistoryRows, state);
     };
     openHistoryOption.on_enter = [u] {
-        refreshUserDetail(*u);
         if (u->userOpenHistoryRows.empty()) return;
         const std::size_t index = static_cast<std::size_t>(clampTo(
             u->userOpenHistorySelected, 0,
@@ -2063,7 +2065,6 @@ Component buildUsers(Ui& ui) {
         return userLoanMenuRow(*u, u->userPastHistoryRows, state);
     };
     pastHistoryOption.on_enter = [u] {
-        refreshUserDetail(*u);
         if (u->userPastHistoryRows.empty()) return;
         const std::size_t index = static_cast<std::size_t>(clampTo(
             u->userPastHistorySelected, 0,
@@ -2321,6 +2322,7 @@ Component buildCirculation(Ui& ui) {
         return loanMenuRow(*u, u->recentRows, state);
     };
     MenuOption returnedOption = MenuOption::Vertical();
+    returnedOption.focused_entry = &ui.returnedFocusedEntry;
     returnedOption.entries_option.transform = [u](const EntryState& state) {
         return loanMenuRow(*u, u->returnedRows, state);
     };

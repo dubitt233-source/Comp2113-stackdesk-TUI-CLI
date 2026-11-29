@@ -1,7 +1,8 @@
 # StackDesk System Testing Report
 
-The terminal desk passed **79 of 79** automated checks on Linux with GCC 13 and the
-`-std=c++17 -pedantic-errors` flags. The 39 existing domain checks are unchanged;
+The terminal desk passed **82 of 82** automated checks on Linux with GCC 13 and the
+`-std=c++17 -pedantic-errors` flags. The 42 domain checks cover borrowing, returns,
+same-day return ordering, limits and reservations;
 thirty-six headless TUI checks cover the overview dashboard and the circulation register,
 and four lock-lifecycle checks cover the database lock. The test
 suite is itself a
@@ -13,7 +14,7 @@ make test
 ~~~
 
 The counts were confirmed on Ubuntu 24.04.1 (WSL2) with g++ 13.3.0 and re-run on
-Windows/MinGW with g++ 15.2.0; both builds reported `79 passed, 0 failed`.
+Windows/MinGW with g++ 15.2.0; both builds reported `82 passed, 0 failed`.
 
 ## Test strategy
 
@@ -91,6 +92,9 @@ is wrong.
 | faculty borrow due 28 days | The same title lends 28 days to faculty. |
 | copy free again after return | Returning restores availability. |
 | cannot return a closed loan | Returning twice is refused. |
+| same-day returns follow the loan log | Two returns on the same day keep a stable, log-based order. |
+| userHistory order is deterministic | Repeated calls return the same row order. |
+| allLoans agrees with userHistory | The register and the Users detail use the same same-day order. |
 | student capped at three titles | The fourth simultaneous borrow is refused. |
 
 ### Renewal
@@ -250,17 +254,17 @@ the same layout is asserted deterministically by the frame checks above.
 
 ## Results
 
-All 79 checks passed:
+All 82 checks passed:
 
 ~~~
 $ make test
-79 passed, 0 failed
+82 passed, 0 failed
 ~~~
 
 The build is warning-free under `-std=c++17 -pedantic-errors -I. -O2 -Wall -Wextra
 -Wpedantic` (with `-pthread` added for the TUI translation unit and the final link) on
 Ubuntu 24.04.1 with g++ 13.3.0. The vendored header is addressed by its
-repository-relative path, so no extra include flag is needed. The 39 domain, thirty-six
-TUI and four lock checks also reported `79 passed, 0 failed` on Windows/MinGW g++ 15.2.0,
+repository-relative path, so no extra include flag is needed. The 42 domain, thirty-six
+TUI and four lock checks also reported `82 passed, 0 failed` on Windows/MinGW g++ 15.2.0,
 where only the third-party translation unit relaxes `-pedantic-errors` to work around the
 vendored header's `NOMINMAX` redefinition.

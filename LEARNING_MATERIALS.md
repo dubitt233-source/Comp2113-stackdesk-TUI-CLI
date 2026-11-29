@@ -378,8 +378,10 @@ reservation / open / closed lists before each group is rendered. Each list is a 
 with a custom entry transform, so Enter on a row opens the shared record-action popup:
 Cancel reservation for a hold, Return/Renew for an open loan, or Show Record for a closed
 loan, which changes the section to Circulation with the Returned filter and selects the
-matching loan by its log sequence. The same page's arrow `CatchEvent` lets Right enter the
-foldable area from the user list and Left go back.
+matching loan by its log sequence. The sort tie-breaker (`seq`) makes the Users and
+Circulation lists agree for same-day returns, and the returned menu's selected and
+focused entries are both set so the marker lands on the matching row. The same page's
+arrow `CatchEvent` lets Right enter the foldable area from the user list and Left go back.
 
 Return and Renew use the same dialog as Borrow: Book first, User second. Their `openForm`
 call installs a `formNote` callback, so the dialog renderer recomputes a line after every

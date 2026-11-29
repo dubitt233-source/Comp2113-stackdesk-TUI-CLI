@@ -242,3 +242,4 @@ pass and the build stays warning-free under `-Wall -Wextra -Wpedantic` with
 - "Turn Current reservation into a third foldable group above Currently borrowed, with its rows using only Book and Status (the old position), ignoring Borrowed/Due/Rnw."
 - "In the Current reservation group of the Users detail, spell the Status as 'queue position N' instead of a bare number."
 - "Make the three Loan history groups' rows selectable in the Users page: Enter gives Cancel reservation / Return book + Renew book / Show Record, Show Record jumps to the matching Circulation Returned row, and Right/Left move between the user list and the foldable area."
+- "Fix Show Record selecting the wrong Returned row: make userHistory/allLoans ordering deterministic with a seq tie-breaker, stop refreshing the Users rows before reading the selected one, clear the Circulation search on the jump, and draw the selection marker from the menu's selected entry."

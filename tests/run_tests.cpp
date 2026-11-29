@@ -81,6 +81,30 @@ void testBorrowReturn() {
     expectThrow([&] { returnBook(s, "B1", "S1"); }, "cannot return a closed loan");
 }
 
+// Same-day returns must keep a stable, log-based order: the Show Record jump
+// relies on userHistory and allLoans agreeing on the row sequence.
+void testSameDayReturnOrder() {
+    State s = sample();
+    Policies rules;
+    borrowBook(s, rules, "B1", "S1");
+    borrowBook(s, rules, "B2", "S1");
+    returnBook(s, "B1", "S1");
+    returnBook(s, "B2", "S1");
+    const std::vector<LoanRow> first = userHistory(s, "S1");
+    const std::vector<LoanRow> second = userHistory(s, "S1");
+    bool same = first.size() == second.size();
+    for (std::size_t i = 0; same && i < first.size(); ++i)
+        same = first[i].seq == second[i].seq && first[i].book == second[i].book;
+    check(same, "userHistory order is deterministic");
+    check(first.size() == 2 && first[0].book == "B2" && first[1].book == "B1",
+          "same-day returns follow the loan log");
+    std::vector<std::string> allClosed;
+    for (const LoanRow& row : allLoans(s))
+        if (row.closed) allClosed.push_back(row.book);
+    check(allClosed == std::vector<std::string>{"B2", "B1"},
+          "allLoans agrees with userHistory on same-day returns");
+}
+
 void testLoanLimit() {
     State s = sample();
     Policies rules;
@@ -367,6 +391,7 @@ int main() {
     testPolicy();
     testCatalog();
     testBorrowReturn();
+    testSameDayReturnOrder();
     testLoanLimit();
     testRenewal();
     testOverdue();
