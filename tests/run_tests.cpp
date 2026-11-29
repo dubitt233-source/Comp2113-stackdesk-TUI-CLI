@@ -321,12 +321,13 @@ void testTuiUserHistory(const fs::path& folder) {
         State s = storage.load(Date::parse("2026-11-01"));
         advanceDay(s, Date::parse("2026-11-20"));
         returnBook(s, "BK202", "F01");
+        reserve(s, "BK532", "F01");
         storage.save(s);
     }
     App::Options options;
     options.database = db.string();
     App app(options);
-    const std::string frame = app.renderTuiFrame(120, 34, 2);
+    const std::string frame = app.renderTuiFrame(170, 40, 2);
     check(frame.find("Returned 2026-11-20") != std::string::npos,
           "users loan history shows the complete return status");
     check(frame.find("Rnw = renewals taken") != std::string::npos,
@@ -339,6 +340,12 @@ void testTuiUserHistory(const fs::path& folder) {
     check(header != std::string::npos && frame.find("Borrowed", header + 1) ==
                                             std::string::npos,
           "users loan history prints the column labels only once");
+    check(frame.find("Current reservation") != std::string::npos,
+          "users detail has a Current reservation box");
+    check(frame.find("Current Position") != std::string::npos,
+          "the reservation box shows the Current Position column");
+    check(frame.find("Database Design") != std::string::npos,
+          "the reservation box lists the reserved title");
 }
 }
 

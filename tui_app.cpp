@@ -1435,7 +1435,8 @@ Element userDetail(const Ui& ui, const UserRow* user) {
     body.push_back(text("Open      " + std::to_string(user->openLoans) +
                         " loan(s), " + std::to_string(user->overdue) + " overdue"));
     body.push_back(separator());
-    body.push_back(text("Loan history") | bold);
+    Elements loanBox;
+    loanBox.push_back(text("Loan history") | bold);
     const std::vector<LoanRow> history = userHistory(ui.state, user->id);
     std::vector<LoanRow> openLoans;
     std::vector<LoanRow> pastLoans;
@@ -1457,33 +1458,59 @@ Element userDetail(const Ui& ui, const UserRow* user) {
     const std::vector<Column> columns{{"Book", 8, false}, {"Borrowed", 11, false},
                                       {"Due", 11, false}, {"Rnw", 4, true},
                                       {"Status", 19, false}};
-    body.push_back(tableRow(columns, {"Book", "Borrowed", "Due", "Rnw", "Status"}) | bold);
-    body.push_back(separator());
-    const auto appendRows = [&body, &columns,
+    loanBox.push_back(tableRow(columns, {"Book", "Borrowed", "Due", "Rnw", "Status"}) | bold);
+    loanBox.push_back(separator());
+    const auto appendRows = [&loanBox, &columns,
                              &loanRows](const std::vector<LoanRow>& loans) {
         const std::vector<std::vector<std::string>> rows = loanRows(loans);
         const std::size_t shown = std::min<std::size_t>(rows.size(), 8);
-        for (std::size_t i = 0; i < shown; ++i) body.push_back(tableRow(columns, rows[i]));
+        for (std::size_t i = 0; i < shown; ++i) loanBox.push_back(tableRow(columns, rows[i]));
         if (rows.size() > shown)
-            body.push_back(text("... " + std::to_string(rows.size() - shown) + " more") | dim);
+            loanBox.push_back(text("... " + std::to_string(rows.size() - shown) + " more") | dim);
     };
-    body.push_back(ui.userOpenHeaderButton->Render());
+    loanBox.push_back(ui.userOpenHeaderButton->Render());
     if (ui.userOpenLoansOpen) {
         if (openLoans.empty())
-            body.push_back(text("   (none)") | dim);
+            loanBox.push_back(text("   (none)") | dim);
         else
             appendRows(openLoans);
     }
-    body.push_back(text(""));
-    body.push_back(ui.userPastHeaderButton->Render());
+    loanBox.push_back(text(""));
+    loanBox.push_back(ui.userPastHeaderButton->Render());
     if (ui.userPastLoansOpen) {
         if (pastLoans.empty())
-            body.push_back(text("   (none)") | dim);
+            loanBox.push_back(text("   (none)") | dim);
         else
             appendRows(pastLoans);
     }
     if (!history.empty())
-        body.push_back(text("Rnw = renewals taken; Status = loan state.") | dim);
+        loanBox.push_back(text("Rnw = renewals taken; Status = loan state.") | dim);
+
+    // Right half: the books this reader is currently queuing for, with their
+    // position in each title's FIFO queue.
+    Elements reservationBox;
+    reservationBox.push_back(text("Current reservation") | bold);
+    std::vector<std::vector<std::string>> reservationRows;
+    for (const auto& item : ui.state.books) {
+        const Book& book = item.second;
+        for (std::size_t i = 0; i < book.holds.size(); ++i) {
+            if (book.holds[i].user != user->id) continue;
+            reservationRows.push_back(
+                {shortText(book.title, 20), std::to_string(i + 1)});
+        }
+    }
+    if (reservationRows.empty()) {
+        reservationBox.push_back(text("No current reservations.") | dim);
+    } else {
+        reservationBox.push_back(
+            dataTable({{"Book", 16, false}, {"Current Position", 16, true}},
+                      reservationRows, 8));
+    }
+    body.push_back(hbox({
+        vbox(std::move(loanBox)) | flex,
+        separator(),
+        vbox(std::move(reservationBox)) | flex,
+    }));
     return vbox(std::move(body));
 }
 

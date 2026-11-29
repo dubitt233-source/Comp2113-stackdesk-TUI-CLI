@@ -1,8 +1,8 @@
 # StackDesk System Testing Report
 
-The terminal desk passed **73 of 73** automated checks on Linux with GCC 13 and the
+The terminal desk passed **76 of 76** automated checks on Linux with GCC 13 and the
 `-std=c++17 -pedantic-errors` flags. The 39 existing domain checks are unchanged;
-thirty headless TUI checks cover the overview dashboard and the circulation register,
+thirty-three headless TUI checks cover the overview dashboard and the circulation register,
 and four lock-lifecycle checks cover the database lock. The test
 suite is itself a
 C++ program (`tests/run_tests.cpp`) linked against the same library objects as the
@@ -13,7 +13,7 @@ make test
 ~~~
 
 The counts were confirmed on Ubuntu 24.04.1 (WSL2) with g++ 13.3.0 and re-run on
-Windows/MinGW with g++ 15.2.0; both builds reported `73 passed, 0 failed`.
+Windows/MinGW with g++ 15.2.0; both builds reported `76 passed, 0 failed`.
 
 ## Test strategy
 
@@ -145,7 +145,7 @@ A missing primary with a backup present is refused instead of starting empty.
 
 ### TUI frame checks (headless, part of `make test`)
 
-These thirty checks render `App::renderTuiFrame(width, 34, section, filter)` from a
+These thirty-three checks render `App::renderTuiFrame(width, 34, section, filter)` from a
 seeded temporary database. Nothing is displayed and no key is pressed.
 
 | Check | Expected behaviour |
@@ -180,6 +180,9 @@ seeded temporary database. Nothing is displayed and no key is pressed.
 | users loan history has a foldable Currently borrowed group | The detail renders `Currently borrowed · 0` as a group header. |
 | users loan history has a foldable Past loans group | The detail renders `Past loans · 1` as a separate group header. |
 | users loan history prints the column labels only once | `Borrowed` appears once, above both groups, instead of once per group. |
+| users detail has a Current reservation box | The right half of the detail renders the `Current reservation` heading. |
+| the reservation box shows the Current Position column | The table header reads `Current Position`. |
+| the reservation box lists the reserved title | The reader's reserved title (e.g. `Database Design`) appears in the box. |
 
 ### Lock lifecycle checks (part of `make test`)
 
@@ -215,7 +218,9 @@ section menu from each page, including while the cursor is inside a search box; 
 reservations search box filtering the title list by title, author, id and topic, the
 queue hint remaining below the buttons, the queue table showing `Full Name (ID)` with
 the status column clear to its right, and the Users loan history folding its Currently
-borrowed and Past loans groups independently under one shared column header; the help
+borrowed and Past loans groups independently under one shared column header, and the
+Users detail split into the loan history (left) and a Current reservation box listing the
+reserved titles and their queue positions (right); the help
 overlay opening and closing with Esc, Enter and another F1, and the main UI still
 responding afterwards; the
 final-check box for borrow, return, renew, join-the-queue and cancel-reservation (with
@@ -233,17 +238,17 @@ the same layout is asserted deterministically by the frame checks above.
 
 ## Results
 
-All 73 checks passed:
+All 76 checks passed:
 
 ~~~
 $ make test
-73 passed, 0 failed
+76 passed, 0 failed
 ~~~
 
 The build is warning-free under `-std=c++17 -pedantic-errors -I. -O2 -Wall -Wextra
 -Wpedantic` (with `-pthread` added for the TUI translation unit and the final link) on
 Ubuntu 24.04.1 with g++ 13.3.0. The vendored header is addressed by its
-repository-relative path, so no extra include flag is needed. The 39 domain, thirty
-TUI and four lock checks also reported `73 passed, 0 failed` on Windows/MinGW g++ 15.2.0,
+repository-relative path, so no extra include flag is needed. The 39 domain, thirty-three
+TUI and four lock checks also reported `76 passed, 0 failed` on Windows/MinGW g++ 15.2.0,
 where only the third-party translation unit relaxes `-pedantic-errors` to work around the
 vendored header's `NOMINMAX` redefinition.
