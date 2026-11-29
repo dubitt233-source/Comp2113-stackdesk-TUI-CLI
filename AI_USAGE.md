@@ -199,3 +199,5 @@ pass and the build stays warning-free under `-Wall -Wextra -Wpedantic` with
   legend for the two columns."
 - "Split the Users loan history into foldable Currently borrowed and Past loans groups,
   like the Overdue/On loan groups in Circulation."
+- "Show the Book/Borrowed/Due/Rnw/Status column labels only once under Loan history, so
+  the foldable groups list only their records."

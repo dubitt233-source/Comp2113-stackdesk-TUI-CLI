@@ -329,6 +329,10 @@ void testTuiUserHistory(const fs::path& folder) {
           "users loan history has a foldable Currently borrowed group");
     check(frame.find("Past loans · 1") != std::string::npos,
           "users loan history has a foldable Past loans group");
+    const std::size_t header = frame.find("Borrowed");
+    check(header != std::string::npos && frame.find("Borrowed", header + 1) ==
+                                            std::string::npos,
+          "users loan history prints the column labels only once");
 }
 }
 

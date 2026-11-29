@@ -1418,28 +1418,35 @@ Element userDetail(const Ui& ui, const UserRow* user) {
                             std::to_string(loan.renewals), loan.status});
         return rows;
     };
+    // One shared column header under "Loan history"; the foldable groups below
+    // contain only their own record rows, like the Circulation register.
+    const std::vector<Column> columns{{"Book", 8, false}, {"Borrowed", 11, false},
+                                      {"Due", 11, false}, {"Rnw", 4, true},
+                                      {"Status", 19, false}};
+    body.push_back(tableRow(columns, {"Book", "Borrowed", "Due", "Rnw", "Status"}) | bold);
+    body.push_back(separator());
+    const auto appendRows = [&body, &columns,
+                             &loanRows](const std::vector<LoanRow>& loans) {
+        const std::vector<std::vector<std::string>> rows = loanRows(loans);
+        const std::size_t shown = std::min<std::size_t>(rows.size(), 8);
+        for (std::size_t i = 0; i < shown; ++i) body.push_back(tableRow(columns, rows[i]));
+        if (rows.size() > shown)
+            body.push_back(text("... " + std::to_string(rows.size() - shown) + " more") | dim);
+    };
     body.push_back(ui.userOpenHeaderButton->Render());
     if (ui.userOpenLoansOpen) {
-        if (openLoans.empty()) {
+        if (openLoans.empty())
             body.push_back(text("   (none)") | dim);
-        } else {
-            body.push_back(dataTable({{"Book", 8, false}, {"Borrowed", 11, false},
-                                      {"Due", 11, false}, {"Rnw", 4, true},
-                                      {"Status", 19, false}},
-                                     loanRows(openLoans), 8));
-        }
+        else
+            appendRows(openLoans);
     }
     body.push_back(text(""));
     body.push_back(ui.userPastHeaderButton->Render());
     if (ui.userPastLoansOpen) {
-        if (pastLoans.empty()) {
+        if (pastLoans.empty())
             body.push_back(text("   (none)") | dim);
-        } else {
-            body.push_back(dataTable({{"Book", 8, false}, {"Borrowed", 11, false},
-                                      {"Due", 11, false}, {"Rnw", 4, true},
-                                      {"Status", 19, false}},
-                                     loanRows(pastLoans), 8));
-        }
+        else
+            appendRows(pastLoans);
     }
     if (!history.empty())
         body.push_back(text("Rnw = renewals taken; Status = loan state.") | dim);

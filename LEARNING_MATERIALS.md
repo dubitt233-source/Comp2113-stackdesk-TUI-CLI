@@ -365,8 +365,8 @@ filter, and the foldable `Overdue` / `On loan` titles are `Button`s bound to a
 empty. The Active view keeps the order of the loan log as `seq`, so two loans with the same
 date can still be ordered by which one was borrowed or returned later. The Users loan
 history reuses exactly the same pattern: two ASCII header buttons owned by the `Ui`, one
-open/closed flag each, and the history split into open and closed rows before either table
-is rendered.
+open/closed flag each, one shared column row above them, and the history split into open
+and closed rows before either group is rendered.
 
 Return and Renew reuse the same dialog but reverse the fields, asking for the reader
 first. Their `openForm` call installs a `formNote` callback, so the dialog renderer
