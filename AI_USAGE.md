@@ -237,3 +237,4 @@ pass and the build stays warning-free under `-Wall -Wextra -Wpedantic` with
 - "Add a Reset Time button next to Set desk date that returns the desk date to the real
   date; make sure it stays within C++ and the Makefile only."
 - "Add Shift+Down to jump to the first button of the bottom action bar on every page, and show an orange (Shift + Down) hint in its bottom-right corner."
+- "Move Current reservation and its table below the two foldable loan groups, and remove the vertical separator that split the Users detail into two halves."

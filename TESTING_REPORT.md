@@ -222,10 +222,11 @@ reservations search box filtering the title list by title, author, id and topic,
 queue hint remaining below the buttons, the queue table showing `Full Name (ID)` with
 the status column clear to its right, and the Users loan history folding its Currently
 borrowed and Past loans groups independently under one shared column header, and the
-Users detail split into the loan history (left) and a Current reservation box listing the
-reserved book ids and their queue positions (right); the semantic colour pass (red for
-overdue and 0 available, amber for loans due within two days, green for available/ready,
-magenta for queue positions) checked in the rendered ANSI output; Reset Time returning the
+Users detail showing the loan-history groups and, stacked below them, a Current
+reservation box listing the reserved book ids and their queue positions; the semantic
+colour pass (red for overdue and 0 available, amber for loans due within two days, green
+for available/ready, magenta for queue positions) checked in the rendered ANSI output;
+Reset Time returning the
 desk date to the machine's real date in both the TUI (Admin mode) and the line-based menu,
 with the new date saved to the snapshot; the help
 overlay opening and closing with Esc, Enter and another F1, and the main UI still

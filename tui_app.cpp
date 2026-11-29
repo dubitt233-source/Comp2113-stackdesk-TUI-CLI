@@ -1643,13 +1643,11 @@ Element userDetail(const Ui& ui, const UserRow* user) {
                 text("... " + std::to_string(reservationRows.size() - shown) +
                      " more") | dim);
     }
-    // Give the right half the same minimum width as the loan table, so both
-    // sides grow equally and the separator sits in the middle of the area.
-    body.push_back(hbox({
-        vbox(std::move(loanBox)) | flex,
-        separator(),
-        vbox(std::move(reservationBox)) | size(WIDTH, GREATER_THAN, 53) | flex,
-    }));
+    // Current reservation now sits directly below the loan history, with no
+    // vertical separator between the two areas.
+    for (Element& element : loanBox) body.push_back(std::move(element));
+    body.push_back(text(""));
+    for (Element& element : reservationBox) body.push_back(std::move(element));
     return vbox(std::move(body));
 }
 
