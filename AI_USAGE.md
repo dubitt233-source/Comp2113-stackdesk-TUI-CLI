@@ -264,3 +264,4 @@ pass and the build stays warning-free under `-Wall -Wextra -Wpedantic` with
 - "Give the Reports download confirmation a tab-specific default path: report_<reader-id>.csv, report_all_users.csv and report_inventory.csv, instead of a shared report.csv."
 - "Rename the Reports download confirmation field from File path to File name and adjust the explanation wording."
 - "Add a Refresh button to every page except Reports; it re-offers free copies to waiting queues, repairs stale ready flags, saves when it changes the queue, and reports the offer count."
+- "Expand the seeded demo to ten books, eight readers, seven open loans, five closed history loans and three reservations, including overdue, due-soon, renewed, late-return and ready-pickup stories."

@@ -130,6 +130,7 @@ struct Ui {
     std::vector<std::string> overviewQueueIds;
     std::vector<std::string> overviewQueueTitles;
     std::vector<int> overviewQueueWaiting;
+    std::vector<int> overviewQueueReady;
     std::vector<std::string> overviewQueueLabels;
     int overviewQueuePageStart = 0;
     int overviewQueueSelected = 0;
@@ -780,12 +781,15 @@ void refreshOverview(Ui& ui) {
     ui.overviewQueueIds.clear();
     ui.overviewQueueTitles.clear();
     ui.overviewQueueWaiting.clear();
+    ui.overviewQueueReady.clear();
     for (const auto& item : ui.state.books) {
         if (item.second.holds.empty()) continue;
         ui.overviewQueueIds.push_back(item.second.id);
         ui.overviewQueueTitles.push_back(item.second.title);
+        const int ready = readyCount(item.second);
+        ui.overviewQueueReady.push_back(ready);
         ui.overviewQueueWaiting.push_back(
-            static_cast<int>(item.second.holds.size()));
+            static_cast<int>(item.second.holds.size()) - ready);
     }
     const int total = static_cast<int>(ui.overviewQueueIds.size());
     const int maxStart = total == 0 ? 0
@@ -799,12 +803,23 @@ void refreshOverview(Ui& ui) {
     } else {
         const int end = std::min(total, ui.overviewQueuePageStart +
                                             kOverviewQueuePageSize);
-        for (int i = ui.overviewQueuePageStart; i < end; ++i)
+        for (int i = ui.overviewQueuePageStart; i < end; ++i) {
+            const int ready = ui.overviewQueueReady[static_cast<std::size_t>(i)];
+            const int waiting =
+                ui.overviewQueueWaiting[static_cast<std::size_t>(i)];
+            std::string status;
+            if (ready > 0 && waiting > 0)
+                status = std::to_string(ready) + " ready · " +
+                         std::to_string(waiting) + " waiting";
+            else if (ready > 0)
+                status = std::to_string(ready) + " ready";
+            else
+                status = std::to_string(waiting) + " waiting";
             ui.overviewQueueLabels.push_back(
                 shortText(ui.overviewQueueTitles[static_cast<std::size_t>(i)], 26) +
                 " (" + ui.overviewQueueIds[static_cast<std::size_t>(i)] + ")  " +
-                std::to_string(ui.overviewQueueWaiting[
-                    static_cast<std::size_t>(i)]) + " waiting");
+                status);
+        }
         ui.overviewQueueSelected =
             clampTo(ui.overviewQueueSelected, 0,
                     static_cast<int>(ui.overviewQueueLabels.size()) - 1);

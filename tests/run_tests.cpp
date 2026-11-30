@@ -456,7 +456,7 @@ void testTuiFrame(const fs::path& folder) {
     check(overview.find("Catalog at a glance") != std::string::npos &&
               overview.find("Pickup queue") != std::string::npos,
           "TUI overview frame has the selectable dashboard panels");
-    check(overview.find("Page 1/1 · 1 title") != std::string::npos,
+    check(overview.find("Page 1/1 · 2 titles") != std::string::npos,
           "TUI overview pickup queue shows its page indicator");
     const std::string tallOverview = app.renderTuiFrame(170, 44, 0);
     check(tallOverview.find("Loan length and limits depend on the reader's tier") !=
@@ -559,7 +559,7 @@ void testTuiCirculation(const fs::path& folder) {
     check(frame.find("5d overdue") != std::string::npos,
           "circulation frame shows how many days a loan is overdue");
     const std::size_t late = frame.find("5d overdue");
-    const std::size_t onTime = frame.find("due in 9d");
+    const std::size_t onTime = frame.find("due in 8d");
     check(late != std::string::npos && onTime != std::string::npos && late < onTime,
           "circulation frame sorts overdue before on-time loans");
     check(frame.find("Database Design (BK532)") != std::string::npos &&
@@ -573,8 +573,8 @@ void testTuiCirculation(const fs::path& folder) {
           "circulation frame has the record search box");
     check(frame.find("Reset Time") != std::string::npos,
           "circulation frame has the Reset Time button");
-    check(frame.find("Overdue · 1") != std::string::npos &&
-              frame.find("On loan · 1") != std::string::npos,
+    check(frame.find("Overdue · 3") != std::string::npos &&
+              frame.find("On loan · 2") != std::string::npos,
           "circulation Active view has foldable Overdue and On loan groups");
 
     const std::string recent = app.renderTuiFrame(120, 34, 3, 1);
@@ -637,7 +637,7 @@ void testTuiUserHistory(const fs::path& folder) {
           "users loan history explains the Rnw column");
     check(frame.find("Currently borrowed · 0") != std::string::npos,
           "users loan history has a foldable Currently borrowed group");
-    check(frame.find("Past loans · 1") != std::string::npos,
+    check(frame.find("Past loans · 2") != std::string::npos,
           "users loan history has a foldable Past loans group");
     const std::size_t header = frame.find("Borrowed");
     check(header != std::string::npos && frame.find("Borrowed", header + 1) ==
@@ -649,7 +649,7 @@ void testTuiUserHistory(const fs::path& folder) {
           "the reservation rows use the shared Status column");
     check(frame.find("BK532") != std::string::npos,
           "the reservation group lists the reserved book id");
-    check(frame.find("queue position 2") != std::string::npos,
+    check(frame.find("queue position 3") != std::string::npos,
           "the reservation Status column spells out the queue position");
 }
 }
