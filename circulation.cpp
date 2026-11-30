@@ -131,4 +131,17 @@ std::vector<LoanRow> allLoans(const State& s) {
     });
     return rows;
 }
+
+// Permanently remove one entry from the loan log. Deleting an open loan frees
+// its copy again, so the next waiting reader can be offered the title.
+void deleteLoan(State& s, std::size_t index) {
+    require(index < s.loans.size(), "unknown loan record");
+    const Loan removed = s.loans[index];
+    s.loans.erase(s.loans.begin() + static_cast<std::ptrdiff_t>(index));
+    if (!removed.closed) {
+        const auto it = s.books.find(removed.book);
+        if (it != s.books.end())
+            offerCopies(it->second, activeCopies(s, removed.book), s.day);
+    }
+}
 }

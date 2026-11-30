@@ -149,6 +149,29 @@ void testAdminEdits() {
     }, "cannot delete a user with a reservation");
 }
 
+void testDeleteLoan() {
+    State open = sample();
+    Policies rules;
+    borrowBook(open, rules, "B1", "S1");
+    std::vector<LoanRow> rows = allLoans(open);
+    deleteLoan(open, static_cast<std::size_t>(rows.front().seq));
+    check(open.loans.empty() && bookRow(open, open.books.at("B1")).available == 1,
+          "delete loan removes the record and frees the copy");
+    State queued = sample();
+    borrowBook(queued, rules, "B1", "F1");
+    reserve(queued, "B1", "S1");
+    rows = allLoans(queued);
+    deleteLoan(queued, static_cast<std::size_t>(rows.front().seq));
+    check(!queueOf(queued, "B1").empty() && queueOf(queued, "B1").front().ready,
+          "deleting an open loan offers the waiting reader");
+    State closed = sample();
+    borrowBook(closed, rules, "B1", "S1");
+    returnBook(closed, "B1", "S1");
+    rows = allLoans(closed);
+    deleteLoan(closed, static_cast<std::size_t>(rows.front().seq));
+    check(closed.loans.empty(), "delete a closed loan record permanently");
+}
+
 void testLoanLimit() {
     State s = sample();
     Policies rules;
@@ -307,6 +330,14 @@ void testTuiFrame(const fs::path& folder) {
     const std::string users = app.renderTuiFrame(160, 34, 2);
     check(users.find("Delete user") != std::string::npos,
           "TUI users page has a Delete user button");
+    const std::size_t addUser = users.find("Add user");
+    const std::size_t editUser = users.find("Edit user");
+    check(addUser != std::string::npos && editUser != std::string::npos &&
+              addUser < editUser,
+          "Users action bar puts Add user before Edit user");
+    const std::string circulation = app.renderTuiFrame(160, 34, 3);
+    check(circulation.find("Delete record") != std::string::npos,
+          "TUI circulation has a Delete record button");
     check(catalog.find("Reservations") != std::string::npos, "TUI frame has the section menu");
     const std::string reservations = app.renderTuiFrame(110, 34, 4);
     check(reservations.find("search title, author, id or topic") != std::string::npos,
@@ -457,6 +488,7 @@ int main() {
     testBorrowReturn();
     testSameDayReturnOrder();
     testAdminEdits();
+    testDeleteLoan();
     testLoanLimit();
     testRenewal();
     testOverdue();

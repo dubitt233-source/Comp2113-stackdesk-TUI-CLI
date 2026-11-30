@@ -1,9 +1,9 @@
 # StackDesk System Testing Report
 
-The terminal desk passed **95 of 95** automated checks on Linux with GCC 13 and the
-`-std=c++17 -pedantic-errors` flags. The 50 domain checks cover borrowing, returns,
+The terminal desk passed **100 of 100** automated checks on Linux with GCC 13 and the
+`-std=c++17 -pedantic-errors` flags. The 53 domain checks cover borrowing, returns,
 same-day return ordering, limits and reservations;
-forty-one headless TUI checks cover the overview dashboard and the circulation register,
+forty-three headless TUI checks cover the overview dashboard and the circulation register,
 and four lock-lifecycle checks cover the database lock. The test
 suite is itself a
 C++ program (`tests/run_tests.cpp`) linked against the same library objects as the
@@ -14,7 +14,7 @@ make test
 ~~~
 
 The counts were confirmed on Ubuntu 24.04.1 (WSL2) with g++ 13.3.0 and re-run on
-Windows/MinGW with g++ 15.2.0; both builds reported `95 passed, 0 failed`.
+Windows/MinGW with g++ 15.2.0; both builds reported `100 passed, 0 failed`.
 
 ## Test strategy
 
@@ -103,6 +103,9 @@ is wrong.
 | delete user removes the reader | A reader with no loan or hold is removed. |
 | cannot delete a user with an open loan | Deleting a borrower is refused. |
 | cannot delete a user with a reservation | Deleting a reader waiting in a queue is refused. |
+| delete loan removes the record and frees the copy | Removing an open loan record restores availability. |
+| deleting an open loan offers the waiting reader | The freed copy is offered to the next queue entry. |
+| delete a closed loan record permanently | A returned-loan row can be removed from the log. |
 | student capped at three titles | The fourth simultaneous borrow is refused. |
 
 ### Renewal
@@ -157,7 +160,7 @@ A missing primary with a backup present is refused instead of starting empty.
 
 ### TUI frame checks (headless, part of `make test`)
 
-These forty-one checks render `App::renderTuiFrame(width, 34, section, filter)` from a
+These forty-three checks render `App::renderTuiFrame(width, 34, section, filter)` from a
 seeded temporary database. Nothing is displayed and no key is pressed.
 
 | Check | Expected behaviour |
@@ -175,6 +178,8 @@ seeded temporary database. Nothing is displayed and no key is pressed.
 | TUI catalog has a Delete book button | Admin rendering shows the `Delete book` button. |
 | TUI catalog drops Clear search and Edit topics | Neither `Clear search` nor `Edit topics` appears. |
 | TUI users page has a Delete user button | Admin rendering shows the `Delete user` button. |
+| Users action bar puts Add user before Edit user | `Add user` appears before `Edit user` in the rendered bar. |
+| TUI circulation has a Delete record button | Admin rendering shows the `Delete record` button. |
 | TUI frame has the section menu | The frame contains `Reservations`, proving the sidebar is drawn. |
 | TUI reservations frame has the search box | The reservations frame contains the `search title, author, id or topic` placeholder. |
 | TUI reservations search row shows the Shift+Up hint | The reservations search row contains `(Shift + Up)`. |
@@ -267,17 +272,17 @@ the same layout is asserted deterministically by the frame checks above.
 
 ## Results
 
-All 95 checks passed:
+All 100 checks passed:
 
 ~~~
 $ make test
-95 passed, 0 failed
+100 passed, 0 failed
 ~~~
 
 The build is warning-free under `-std=c++17 -pedantic-errors -I. -O2 -Wall -Wextra
 -Wpedantic` (with `-pthread` added for the TUI translation unit and the final link) on
 Ubuntu 24.04.1 with g++ 13.3.0. The vendored header is addressed by its
-repository-relative path, so no extra include flag is needed. The 50 domain, forty-one
-TUI and four lock checks also reported `95 passed, 0 failed` on Windows/MinGW g++ 15.2.0,
+repository-relative path, so no extra include flag is needed. The 53 domain, forty-three
+TUI and four lock checks also reported `100 passed, 0 failed` on Windows/MinGW g++ 15.2.0,
 where only the third-party translation unit relaxes `-pedantic-errors` to work around the
 vendored header's `NOMINMAX` redefinition.

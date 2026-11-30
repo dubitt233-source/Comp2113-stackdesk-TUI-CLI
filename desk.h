@@ -68,6 +68,7 @@ void renewLoan(State& s, const Policies& rules, const std::string& bookId,
                const std::string& userId);
 std::vector<LoanRow> userHistory(const State& s, const std::string& userId);
 std::vector<LoanRow> allLoans(const State& s);
+void deleteLoan(State& s, std::size_t index);
 
 // Reservations.
 void reserve(State& s, const std::string& bookId, const std::string& userId);

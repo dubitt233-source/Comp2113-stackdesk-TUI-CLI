@@ -249,10 +249,10 @@ struct Ui {
     bool recordActionOpen = false;
     std::string recordActionTitle;
     std::vector<std::string> recordActionDetail;
-    std::array<std::string, 4> recordActionLabels;
-    std::array<std::function<void()>, 4> recordActionCallbacks;
+    std::array<std::string, 6> recordActionLabels;
+    std::array<std::function<void()>, 6> recordActionCallbacks;
     int recordActionCount = 0;
-    std::array<Component, 4> recordActionButtons;
+    std::array<Component, 6> recordActionButtons;
     Component recordActionView;
     Component recordActionFirst;
 
@@ -1025,13 +1025,13 @@ void openRecordAction(Ui& ui, std::string title, std::vector<std::string> detail
                       std::vector<std::pair<std::string, std::function<void()>>> actions) {
     ui.recordActionTitle = std::move(title);
     ui.recordActionDetail = std::move(detail);
-    const int count = std::min(static_cast<int>(actions.size()), 4);
+    const int count = std::min(static_cast<int>(actions.size()), 6);
     ui.recordActionCount = count;
     for (int i = 0; i < count; ++i) {
         ui.recordActionLabels[static_cast<std::size_t>(i)] = actions[static_cast<std::size_t>(i)].first;
         ui.recordActionCallbacks[static_cast<std::size_t>(i)] = actions[static_cast<std::size_t>(i)].second;
     }
-    for (int i = count; i < 4; ++i) {
+    for (int i = count; i < 6; ++i) {
         ui.recordActionLabels[static_cast<std::size_t>(i)].clear();
         ui.recordActionCallbacks[static_cast<std::size_t>(i)] = nullptr;
     }
@@ -1039,17 +1039,53 @@ void openRecordAction(Ui& ui, std::string title, std::vector<std::string> detail
     if (ui.recordActionFirst) ui.recordActionFirst->TakeFocus();
 }
 
+// Deleting a loan record is irreversible, so this is always the second page
+// after the button/record-actions choice.
+void openDeleteLoanConfirm(Ui& ui, int seq) {
+    Ui* u = &ui;
+    if (seq < 0 || static_cast<std::size_t>(seq) >= ui.state.loans.size()) return;
+    const Loan& loan = ui.state.loans[static_cast<std::size_t>(seq)];
+    const std::string status =
+        loan.closed ? "Returned " + loan.returned.str()
+                    : (loan.due < ui.state.day ? "Overdue" : "On loan");
+    std::vector<std::string> lines{
+        "Book      " + bookTitleOf(ui, loan.book) + " (" + loan.book + ")",
+        "Reader    " + readerNameOf(ui, loan.user) + " (" + loan.user + ")",
+        "Borrowed  " + loan.issued.str() + "   due " + loan.due.str(),
+        "Status    " + status,
+        "This permanently removes the loan record.",
+    };
+    askConfirm(*u, "Confirm deletion", std::move(lines), [u, seq] {
+        try {
+            deleteLoan(u->state, static_cast<std::size_t>(seq));
+            afterChange(*u, "Deleted loan record");
+            closeConfirm(*u);
+        } catch (const std::exception& error) {
+            closeConfirm(*u);
+            setStatus(*u, error.what(), true);
+        }
+    });
+}
+
 void openLoanAction(Ui& ui, const LoanRow* loan) {
     if (loan == nullptr) return;
     Ui* u = &ui;
     const std::string book = loan->book;
     const std::string user = loan->user;
+    const int seq = loan->seq;
+    std::vector<std::pair<std::string, std::function<void()>>> actions;
+    if (!loan->closed) {
+        actions.push_back({"Return", [u, book, user] { openReturnForm(*u, book, user); }});
+        actions.push_back({"Renew", [u, book, user] { openRenewForm(*u, book, user); }});
+    }
+    if (ui.role == Role::Admin)
+        actions.push_back({"Delete record", [u, seq] { openDeleteLoanConfirm(*u, seq); }});
+    if (actions.empty()) return;
     openRecordAction(ui, bookTitleOf(ui, book),
                      {readerNameOf(ui, user) + " (" + tierName(loan->tier) + ")",
                       "borrowed " + loan->issued.str() + "   due " + loan->due.str() +
                           "   " + loanStatusText(ui, *loan)},
-                     {{"Return", [u, book, user] { openReturnForm(*u, book, user); }},
-                      {"Renew", [u, book, user] { openRenewForm(*u, book, user); }}});
+                     std::move(actions));
 }
 
 // Defined with the other drawing helpers further down; the popup needs it here.
@@ -1057,7 +1093,7 @@ ButtonOption boxButton();
 
 Component buildRecordAction(Ui& ui) {
     Ui* u = &ui;
-    for (int i = 0; i < 4; ++i) {
+    for (int i = 0; i < 6; ++i) {
         const std::size_t slot = static_cast<std::size_t>(i);
         u->recordActionButtons[slot] =
             Button(&u->recordActionLabels[slot], [u, slot] {
@@ -1069,7 +1105,7 @@ Component buildRecordAction(Ui& ui) {
     }
     auto cancel = Button("Cancel", [u] { closeRecordAction(*u); }, boxButton());
     Components children;
-    for (int i = 0; i < 4; ++i) {
+    for (int i = 0; i < 6; ++i) {
         const std::size_t slot = static_cast<std::size_t>(i);
         children.push_back(Maybe(u->recordActionButtons[slot],
                                  [u, i] { return i < u->recordActionCount; }));
@@ -1110,7 +1146,7 @@ Component buildRecordAction(Ui& ui) {
         body.push_back(hbox(std::move(buttons)));
         body.push_back(text(" Enter chooses; Esc closes") | dim);
         return vbox(std::move(body)) | border |
-               size(WIDTH, GREATER_THAN, 48) | size(WIDTH, LESS_THAN, 96);
+               size(WIDTH, GREATER_THAN, 48) | size(WIDTH, LESS_THAN, 108);
     });
     view |= CatchEvent([u, moveFocus](Event event) {
         if (event == Event::ArrowRight || event == Event::ArrowDown ||
@@ -1343,6 +1379,53 @@ void openDeleteUserConfirm(Ui& ui, const std::string& user) {
             setStatus(*u, error.what(), true);
         }
     });
+}
+
+// Resolve the single search box of a delete dialog to exactly one record.
+std::string resolveBookChoice(const Ui& ui, const std::string& text) {
+    const std::string term = trimText(text);
+    if (ui.state.books.count(term)) return term;
+    const std::vector<BookRow> rows = listBooks(ui.state, term);
+    if (rows.size() == 1) return rows.front().id;
+    if (rows.empty()) throw std::runtime_error("no book matches that id or title");
+    throw std::runtime_error("several books match; type more or pick from the list");
+}
+
+std::string resolveUserChoice(const Ui& ui, const std::string& text) {
+    const std::string term = trimText(text);
+    if (ui.state.users.count(term)) return term;
+    const std::vector<UserRow> rows = listUsers(ui.state, term);
+    if (rows.size() == 1) return rows.front().id;
+    if (rows.empty()) throw std::runtime_error("no user matches that id or name");
+    throw std::runtime_error("several users match; type more or pick from the list");
+}
+
+void openDeleteBookForm(Ui& ui) {
+    Ui* u = &ui;
+    openForm(ui, "Delete a book", {"Book (id or title)"}, {""},
+             "Search for the title to delete. The next page asks for confirmation.",
+             [u] {
+                 try {
+                     openDeleteBookConfirm(*u, resolveBookChoice(*u, u->formValues[0]));
+                 } catch (const std::exception& error) {
+                     u->formError = error.what();
+                 }
+             },
+             {PickerKind::Books});
+}
+
+void openDeleteUserForm(Ui& ui) {
+    Ui* u = &ui;
+    openForm(ui, "Delete a user", {"User (id or name)"}, {""},
+             "Search for the reader to delete. The next page asks for confirmation.",
+             [u] {
+                 try {
+                     openDeleteUserConfirm(*u, resolveUserChoice(*u, u->formValues[0]));
+                 } catch (const std::exception& error) {
+                     u->formError = error.what();
+                 }
+             },
+             {PickerKind::Users});
 }
 
 void openDateForm(Ui& ui) {
@@ -1987,7 +2070,7 @@ Component buildCatalog(Ui& ui) {
     }, boxButton()), admin);
     auto deleteBook = Maybe(Button("Delete book", [u] {
         refreshCatalog(*u);
-        openDeleteBookConfirm(*u, catalogBookId(*u));
+        openDeleteBookForm(*u);
     }, boxButton()), admin);
     auto actions = Container::Horizontal({borrow, reserve, addBook, editBook,
                                           deleteBook});
@@ -2051,10 +2134,10 @@ Component buildUsers(Ui& ui) {
     }, boxButton()), admin);
     auto remove = Maybe(Button("Delete user", [u] {
         refreshUsers(*u);
-        openDeleteUserConfirm(*u, selectedUserId(*u));
+        openDeleteUserForm(*u);
     }, boxButton()), admin);
-    auto actions = Container::Horizontal({borrowBook, giveBack, renew, edit,
-                                          add, remove});
+    auto actions = Container::Horizontal({borrowBook, giveBack, renew, add,
+                                          edit, remove});
     ui.pageActionStarts[2] = borrowBook;
     MenuOption userOption = MenuOption::Vertical();
     userOption.on_enter = [u] {
@@ -2329,10 +2412,16 @@ Component buildCirculation(Ui& ui) {
                                 boxButton());
     auto resetTimeButton = Button("Reset Time", [u] { resetDeskDate(*u); },
                                   boxButton());
+    auto deleteRecordButton = Button("Delete record", [u] {
+        refreshLoans(*u);
+        if (const LoanRow* row = selectedLoan(*u))
+            openDeleteLoanConfirm(*u, row->seq);
+    }, boxButton());
     auto setDate = Maybe(setDateButton, admin);
     auto resetTime = Maybe(resetTimeButton, admin);
+    auto deleteRecord = Maybe(deleteRecordButton, admin);
     auto actions = Container::Horizontal({borrow, giveBack, renew, setDate,
-                                          resetTime});
+                                          resetTime, deleteRecord});
     ui.pageActionStarts[3] = borrow;
 
     // Group titles of the Active view are foldable buttons, like the collapsible
@@ -2362,6 +2451,12 @@ Component buildCirculation(Ui& ui) {
             clampTo(u->recentSelected, 0, static_cast<int>(u->recentRows.size()) - 1));
         openLoanAction(*u, &u->recentRows[index]);
     };
+    const auto enterReturned = [u] {
+        if (u->returnedRows.empty()) return;
+        const std::size_t index = static_cast<std::size_t>(
+            clampTo(u->returnedSelected, 0, static_cast<int>(u->returnedRows.size()) - 1));
+        openLoanAction(*u, &u->returnedRows[index]);
+    };
     MenuOption overdueOption = MenuOption::Vertical();
     overdueOption.on_enter = enterOverdue;
     overdueOption.on_change = [u] { u->loanGroup = 0; };
@@ -2381,6 +2476,7 @@ Component buildCirculation(Ui& ui) {
     };
     MenuOption returnedOption = MenuOption::Vertical();
     returnedOption.focused_entry = &ui.returnedFocusedEntry;
+    returnedOption.on_enter = enterReturned;
     returnedOption.entries_option.transform = [u](const EntryState& state) {
         return loanMenuRow(*u, u->returnedRows, state);
     };
@@ -2467,8 +2563,8 @@ Component buildCirculation(Ui& ui) {
     auto navigation = CatchEvent(
         focus,
         [u, activeTab, recentTab, returnedTab, borrow, giveBackButton,
-         renewButton, setDateButton, resetTimeButton, firstRecord,
-         lastRecord](Event event) {
+         renewButton, setDateButton, resetTimeButton, deleteRecordButton,
+         firstRecord, lastRecord](Event event) {
             const auto focusSearch = [u] {
                 u->recordSearchCursor =
                     static_cast<int>(u->circulationSearch.size());
@@ -2497,6 +2593,7 @@ Component buildCirculation(Ui& ui) {
                 if (u->role == Role::Admin) {
                     stops.push_back(setDateButton);
                     stops.push_back(resetTimeButton);
+                    stops.push_back(deleteRecordButton);
                 }
                 int current = -1;
                 for (std::size_t i = 0; i < stops.size(); ++i) {
@@ -2531,7 +2628,8 @@ Component buildCirculation(Ui& ui) {
                                 returnedTab->Focused();
             const bool onActions = borrow->Focused() || giveBackButton->Focused() ||
                                    renewButton->Focused() || setDateButton->Focused() ||
-                                   resetTimeButton->Focused();
+                                   resetTimeButton->Focused() ||
+                                   deleteRecordButton->Focused();
             if (event == Event::ArrowDown && onTabs) {
                 if (Component target = firstRecord()) target->TakeFocus();
                 else borrow->TakeFocus();
