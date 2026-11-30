@@ -261,3 +261,4 @@ pass and the build stays warning-free under `-Wall -Wextra -Wpedantic` with
 - "Add a short loan-policy explanation below the faculty policy row on the Overview dashboard."
 - "Make dialog picker suggestions a five-row circular window: Up at the top pulls the hidden tail into view and Down at the bottom wraps to the first page."
 - "Make Reports Admin-only, hide it from the User sidebar, return to Overview when switching role in Reports, and export the All users summary exactly as the tab shows it."
+- "Give the Reports download confirmation a tab-specific default path: report_<reader-id>.csv, report_all_users.csv and report_inventory.csv, instead of a shared report.csv."

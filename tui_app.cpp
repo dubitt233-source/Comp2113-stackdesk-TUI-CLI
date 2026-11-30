@@ -191,10 +191,9 @@ struct Ui {
     std::vector<std::string> holdQueueLabels;
     int holdQueueSelected = 0;
 
-    std::string reportPath{"report.csv"};
+    int reportTab = 0;  // 0 Individual user, 1 All users, 2 Inventory
     std::string reportMessage;
     bool reportError = false;
-    int reportTab = 0;  // 0 Individual user, 1 All users, 2 Inventory
     std::string reportUserSearch;
     std::vector<std::string> reportUserLabels;
     std::vector<std::string> reportUserIds;
@@ -1923,6 +1922,14 @@ std::string reportCsvForTab(const Ui& ui) {
     return inventoryCsv(ui.state);
 }
 
+std::string reportDefaultPath(const Ui& ui) {
+    if (ui.reportTab == 0) {
+        const UserRow* user = selectedReportUser(ui);
+        return reportFileName(0, user == nullptr ? "" : user->id);
+    }
+    return reportFileName(ui.reportTab, "");
+}
+
 // The download confirmation page: it explains what the CSV contains, lets the
 // admin change the destination path, and only then writes the file.
 void openReportDownload(Ui& ui) {
@@ -1944,13 +1951,13 @@ void openReportDownload(Ui& ui) {
         explanation =
             "Download every catalog title with its copies, loans and waiting queue "
             "as CSV. The file is written to the path below; an existing file is refused.";
-    openForm(ui, "Confirm download", {"File path"}, {ui.reportPath}, explanation,
+    openForm(ui, "Confirm download", {"File path"}, {reportDefaultPath(ui)},
+             explanation,
              [u] {
                  const std::string path = trimText(u->formValues[0]);
                  try {
                      const std::string contents = reportCsvForTab(*u);
                      writeCsv(path, contents);
-                     u->reportPath = path;
                      setReportStatus(*u, "Wrote " + path, false);
                      setStatus(*u, "Wrote " + path, false);
                      closeForm(*u);

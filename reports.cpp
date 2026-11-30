@@ -77,6 +77,22 @@ std::string userSummaryCsv(const State& s) {
     }
     return out;
 }
+
+// Default download names: one reader's report, the All users summary, or the
+// inventory export. The reader id is reduced to file-safe characters.
+std::string reportFileName(int tab, const std::string& readerId) {
+    if (tab == 1) return "report_all_users.csv";
+    if (tab == 2) return "report_inventory.csv";
+    std::string safe;
+    for (char c : readerId) {
+        const bool keep = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
+                          (c >= '0' && c <= '9') || c == '_' || c == '-';
+        safe.push_back(keep ? c : '_');
+    }
+    if (safe.empty()) safe = "reader";
+    return "report_" + safe + ".csv";
+}
+
 std::string inventoryCsv(const State& s) {
     std::ostringstream out;
     out << "book_id,title,author,copies,on_loan,available,waiting,topics\r\n";

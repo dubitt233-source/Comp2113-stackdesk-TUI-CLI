@@ -416,6 +416,14 @@ void testReports() {
               summaryCsv.find("\"Student One (S1)\",STUDENT,1,1,1,1") !=
                   std::string::npos,
           "all-users CSV mirrors the summary tab");
+    check(reportFileName(0, "S01") == "report_S01.csv",
+          "individual report default path uses the reader id");
+    check(reportFileName(1, "") == "report_all_users.csv",
+          "All users report default path");
+    check(reportFileName(2, "") == "report_inventory.csv",
+          "Inventory report default path");
+    check(reportFileName(0, "bad/id") == "report_bad_id.csv",
+          "report default path sanitizes the reader id");
 }
 
 void testCsvEscaping() {
