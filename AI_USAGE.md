@@ -257,3 +257,4 @@ pass and the build stays warning-free under `-Wall -Wextra -Wpedantic` with
 - "Make Enter on a Reports Individual user row open that reader download confirmation, and change the User-mode Returned record message to say deletion is Admin-only."
 - "Make Overview navigable: focusable metric cards, selectable Catalog at a glance, paged Pickup queue with PageUp/PageDown, arrow traversal to the action bar, and Enter drill-downs."
 - "Remove keyboard focus from the Overview metric cards; keep Catalog at a glance, the paged Pickup queue and the action bar focusable."
+- "Validate Add/Edit user IDs as exactly one letter plus two digits (e.g. S01)."

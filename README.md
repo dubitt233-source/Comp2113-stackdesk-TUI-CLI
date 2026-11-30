@@ -229,6 +229,7 @@ borrow, return, renew, join the waiting queue and cancel a reservation — open 
 dialogs with labelled text fields and Submit/Cancel buttons. Invalid input is reported
 inline in red and does not close the dialog. Book IDs are exactly **2 letters + 3 digits**
 (e.g. `BK101`); editing the ID moves the book's loans and hold queue to the new id.
+User IDs in the Add/Edit user dialogs are exactly **1 letter + 2 digits** (e.g. `S01`).
 Deleting a book or reader is refused while it still has an active loan or reservation.
 The Delete book and Delete user buttons first open a one-field search dialog (Book id or
 title / User id or name); choosing a record opens the confirmation page. Deleting a loan

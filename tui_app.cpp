@@ -1422,6 +1422,15 @@ void requireBookIdFormat(const std::string& id) {
             "Book ID must be 2 letters followed by 3 digits (e.g. BK101)");
 }
 
+void requireUserIdFormat(const std::string& id) {
+    const auto letter = [](char c) {
+        return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z');
+    };
+    const auto digit = [](char c) { return c >= '0' && c <= '9'; };
+    require(id.size() == 3 && letter(id[0]) && digit(id[1]) && digit(id[2]),
+            "User ID must be 1 letter followed by 2 digits (e.g. S01)");
+}
+
 void openAddBookForm(Ui& ui) {
     Ui* u = &ui;
     openForm(ui, "Add a book",
@@ -1505,10 +1514,11 @@ void openAddUserForm(Ui& ui) {
     Ui* u = &ui;
     openForm(ui, "Register a user", {"User ID", "Name", "Contact", "Tier"},
              {"", "", "", "STUDENT"},
-             "The tier is STUDENT or FACULTY.",
+             "User ID = 1 letter + 2 digits (e.g. S01). Tier is STUDENT or FACULTY.",
              [u] {
                  const std::string id = trimText(u->formValues[0]);
                  try {
+                     requireUserIdFormat(id);
                      addUser(u->state, id, trimText(u->formValues[1]),
                              trimText(u->formValues[2]),
                              parseTier(trimText(u->formValues[3])));
@@ -1532,10 +1542,11 @@ void openEditUserForm(Ui& ui, const std::string& user) {
     }
     openForm(ui, "Edit a user", {"User ID", "Name", "Contact", "Tier"},
              {user, name, contact, tier},
-             "The tier is STUDENT or FACULTY. Existing loans keep the tier they were made with.",
+             "User ID = 1 letter + 2 digits (e.g. S01). Existing loans keep their tier.",
              [u] {
                  const std::string id = trimText(u->formValues[0]);
                  try {
+                     requireUserIdFormat(id);
                      editUser(u->state, id, trimText(u->formValues[1]),
                               trimText(u->formValues[2]),
                               parseTier(trimText(u->formValues[3])));
