@@ -249,3 +249,4 @@ pass and the build stays warning-free under `-Wall -Wextra -Wpedantic` with
 - "Tint Available/Waiting on Reservations, add the missing space between the queue # and User headers, and make the right-hand queue selectable in Catalog/Reservations: Right enters the first waiting reader, Up/Down walks the queue and action bar, Left goes back, and Enter offers Cancel a reservation."
 - "Time-travel validity: limit Set desk date/Reset Time to the latest recorded loan/renewal/return/ready-offer date, label future or inverted loan dates as Invalid (red), block Return/Renew on invalid records, and add an Admin Remove Invalid bulk action with confirmation."
 - "In Circulation Admin mode, colour the latest recorded activity date (the date floor blocking Set desk date) purple in the register and in returned status text."
+- "In Circulation, append each book id and reader id in parentheses after the displayed title and name."

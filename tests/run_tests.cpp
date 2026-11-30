@@ -443,7 +443,7 @@ void testTuiCirculation(const fs::path& folder) {
     App::Options options;
     options.database = db.string();
     App app(options);
-    const std::string frame = app.renderTuiFrame(120, 34, 3);
+    const std::string frame = app.renderTuiFrame(170, 34, 3);
     check(frame.find("Database Design") != std::string::npos,
           "circulation frame shows book titles");
     check(frame.find("Jamie Ho") != std::string::npos,
@@ -454,8 +454,9 @@ void testTuiCirculation(const fs::path& folder) {
     const std::size_t onTime = frame.find("due in 9d");
     check(late != std::string::npos && onTime != std::string::npos && late < onTime,
           "circulation frame sorts overdue before on-time loans");
-    check(frame.find("BK532") == std::string::npos,
-          "circulation frame shows names instead of ids");
+    check(frame.find("Database Design (BK532)") != std::string::npos &&
+              frame.find("Jamie Ho (S02)") != std::string::npos,
+          "circulation frame shows book and reader ids after the names");
     check(frame.find("Active") != std::string::npos &&
               frame.find("Recent") != std::string::npos &&
               frame.find("Returned") != std::string::npos,

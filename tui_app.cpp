@@ -38,8 +38,8 @@ constexpr int kPickerRows = 5;
 
 // Column widths of the loan register. Together with the two-space separators
 // this fits the panel on an 80-column terminal and expands with the window.
-constexpr int kLoanBookWidth = 20;
-constexpr int kLoanReaderWidth = 11;
+constexpr int kLoanBookWidth = 30;
+constexpr int kLoanReaderWidth = 19;
 constexpr int kLoanStatusWidth = 30;
 
 // A field that is a live search instead of plain text: the value is the id, and
@@ -561,9 +561,17 @@ std::string loanCell(const std::string& text, int width) {
 
 // One register row. The same widths are used by the header so the table lines
 // up; the menu adds the two-character selection prefix to every row.
+// Pad a title/name and append the record id in parentheses, keeping the id
+// visible even when the name itself has to be shortened.
+std::string loanNameCell(const std::string& name, const std::string& id, int width) {
+    const std::string suffix = " (" + id + ")";
+    const int room = std::max(1, width - static_cast<int>(suffix.size()));
+    return loanCell(shortText(name, static_cast<std::size_t>(room)) + suffix, width);
+}
+
 std::string loanRowLine(const Ui& ui, const LoanRow& row) {
-    return loanCell(bookTitleOf(ui, row.book), kLoanBookWidth) + "  " +
-           loanCell(readerNameOf(ui, row.user), kLoanReaderWidth) + "  " +
+    return loanNameCell(bookTitleOf(ui, row.book), row.book, kLoanBookWidth) + "  " +
+           loanNameCell(readerNameOf(ui, row.user), row.user, kLoanReaderWidth) + "  " +
            row.issued.str() + "  " + row.due.str() + "  " +
            loanCell(loanStatusText(ui, row), kLoanStatusWidth);
 }
@@ -596,9 +604,9 @@ Element loanMenuRow(const Ui& ui, const std::vector<LoanRow>& rows,
     const LoanRow& row = rows[static_cast<std::size_t>(state.index)];
     Element line = hbox({
         text(state.active ? "> " : "  "),
-        text(loanCell(bookTitleOf(ui, row.book), kLoanBookWidth)),
+        text(loanNameCell(bookTitleOf(ui, row.book), row.book, kLoanBookWidth)),
         text("  "),
-        text(loanCell(readerNameOf(ui, row.user), kLoanReaderWidth)),
+        text(loanNameCell(readerNameOf(ui, row.user), row.user, kLoanReaderWidth)),
         text("  "),
         activityDateText(ui, row.issued),
         text("  "),
