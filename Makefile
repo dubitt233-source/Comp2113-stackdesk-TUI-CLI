@@ -69,11 +69,17 @@ build/tui_app.o: tui_app.cpp build/.platform
 run: $(TARGET)
 	./$(TARGET)
 
+# Demo data is disposable: recreate demo.db every time so an older run that
+# advanced the desk date cannot block the fixed 2026-11-01 seed date.
 demo: $(TARGET)
+	rm -f demo.db demo.db.bak
+	rm -rf demo.db.lock
 	./$(TARGET) --db demo.db --date 2026-11-01 --seed
 
 # Render one deterministic full-screen frame without a terminal (screenshot/test aid).
 frame: $(TARGET)
+	rm -f demo.db demo.db.bak
+	rm -rf demo.db.lock
 	./$(TARGET) --db demo.db --date 2026-11-01 --seed --frame 120x40
 
 # The test binary links the same library objects but its own main().
@@ -85,6 +91,6 @@ build/tests: tests/run_tests.cpp $(LIB_OBJECTS)
 	$(CXX) $(STANDARD) $(INCLUDES) $(CXXFLAGS) tests/run_tests.cpp $(LIB_OBJECTS) -o $@ $(THREADS)
 
 clean:
-	rm -rf build $(TARGET) demo.db demo.db.bak
+	rm -rf build $(TARGET) demo.db demo.db.bak demo.db.lock
 
 -include $(OBJECTS:.o=.d)

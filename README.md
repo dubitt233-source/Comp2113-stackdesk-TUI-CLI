@@ -66,10 +66,10 @@ output without needing a terminal, which makes the screen layout deterministic t
 and easy to capture. `--frame-section` accepts `overview`, `catalog`, `users`,
 `circulation`, `reservations`, or `reports`.
 
-`make demo` runs a seeded demonstration database — ten titles, six student readers,
-two faculty readers, seven open loans, five closed history records and three
-reservations — `make frame` prints one sample full-screen frame, `make test` builds
-and runs the C++ test suite, and `make clean` removes build output.
+`make demo` recreates `demo.db` from scratch and runs the seeded demonstration database —
+ten titles, six student readers, two faculty readers, seven open loans, five closed
+history records and three reservations — `make frame` prints one sample full-screen frame,
+`make test` builds and runs the C++ test suite, and `make clean` removes build output.
 
 Object files are platform-specific, so `build/` records which platform produced them:
 switching the same working copy between a Windows and a Linux build (for example MinGW to
@@ -80,7 +80,9 @@ the CS Academy server never needs either.
 ## Seeded demonstration data
 
 `./stackdesk --seed` (on a new, empty database) or `make demo` fills the desk with the
-following fictional records.
+following fictional records. `make demo` first removes `demo.db`, its backup and any
+stale lock directory, so a previous run that advanced the desk date cannot block the
+fixed `2026-11-01` demo date.
 
 | Book | Title | Author | Copies | Topics |
 | --- | --- | --- | --- | --- |
