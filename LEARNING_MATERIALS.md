@@ -572,3 +572,6 @@ Date validity is a domain rule, not a display trick: latestActivityDate turns ev
 
 The same activity floor is surfaced in the UI: efreshLoans records it in the Ui, and Admin rows colour the matching Borrowed date (and the returned date inside a Returned status, using segmented text so the rest keeps its invalid/late colour) magenta and bold.
 
+
+The date form keeps a separate ormErrorDate token: when dvanceDay rejects a date, the error renderer splits the message into red prefix, magenta bold date and red suffix, matching the purple activity marker in the register.
+

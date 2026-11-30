@@ -194,6 +194,7 @@ struct Ui {
     int formFields = 0;
     std::string formHint;
     std::string formError;
+    std::string formErrorDate;  // date token to tint purple inside formError
     std::function<void()> formSubmit;
     // Optional dynamic line under the fields (used by Return/Renew to report
     // whether the entered reader has an open loan).
@@ -277,6 +278,7 @@ void setStatus(Ui& ui, const std::string& text, bool error) {
 void closeForm(Ui& ui) {
     ui.formOpen = false;
     ui.formError.clear();
+    ui.formErrorDate.clear();
 }
 
 // --- final confirmation ---------------------------------------------------
@@ -330,6 +332,7 @@ void openForm(Ui& ui, std::string title, std::vector<std::string> labels,
     }
     ui.formHint = std::move(hint);
     ui.formError.clear();
+    ui.formErrorDate.clear();
     ui.formSubmit = std::move(submit);
     ui.formNote = nullptr;
     ui.formOpen = true;
@@ -1570,6 +1573,7 @@ void openDateForm(Ui& ui) {
     openForm(ui, "Set the desk date", {"New desk date (YYYY-MM-DD)"}, {ui.state.day.str()},
              note,
              [u] {
+                 u->formErrorDate.clear();
                  try {
                      const Date target = Date::parse(trimText(u->formValues[0]));
                      const int expired = advanceDay(u->state, target);
@@ -1579,6 +1583,11 @@ void openDateForm(Ui& ui) {
                      afterChange(*u, message);
                  } catch (const std::exception& error) {
                      u->formError = error.what();
+                     Date floorNow;
+                     if (latestActivityDate(u->state, floorNow) &&
+                         std::string(error.what()).find(floorNow.str()) !=
+                             std::string::npos)
+                         u->formErrorDate = floorNow.str();
                  }
              });
 }
@@ -3336,7 +3345,25 @@ Component buildForm(Ui& ui) {
         if (!u->formError.empty()) {
             body.push_back(separator());
             body.push_back(text("Cannot complete: ") | bold | color(Color::Red));
-            body.push_back(paragraph(u->formError) | color(Color::Red));
+            const std::size_t dateAt =
+                u->formErrorDate.empty()
+                    ? std::string::npos
+                    : u->formError.find(u->formErrorDate);
+            if (dateAt != std::string::npos) {
+                Elements errorLine;
+                const std::string prefix = u->formError.substr(0, dateAt);
+                const std::string suffix =
+                    u->formError.substr(dateAt + u->formErrorDate.size());
+                if (!prefix.empty())
+                    errorLine.push_back(text(prefix) | color(Color::Red));
+                errorLine.push_back(text(u->formErrorDate) |
+                                    color(Color::Magenta) | bold);
+                if (!suffix.empty())
+                    errorLine.push_back(text(suffix) | color(Color::Red));
+                body.push_back(hbox(std::move(errorLine)));
+            } else {
+                body.push_back(paragraph(u->formError) | color(Color::Red));
+            }
         }
         body.push_back(separator());
         body.push_back(hbox({submit->Render(), text("   "), cancel->Render()}));

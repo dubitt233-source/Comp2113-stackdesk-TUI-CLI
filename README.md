@@ -196,7 +196,7 @@ than 2026-12-11, so borrow/renew/return actions cannot end up dated after the de
 `--date` remains a testing override for inspecting older snapshots. Data created before
 this rule (or loaded with `--date`) is labelled automatically: Active/Recent rows show
 `Invalid (due to set date)` and Returned rows show `Returned … (invalid)`, in red; such
-loans cannot be returned or renewed. The blocking date itself is purple in the Admin register. The Admin **Remove Invalid** button in Circulation
+loans cannot be returned or renewed. The blocking date itself is purple in the Admin register and in the rejection message when an earlier date is refused. The Admin **Remove Invalid** button in Circulation
 lists and permanently removes all invalid loan records after a confirmation page.
 
 ## TUI layout and key bindings
