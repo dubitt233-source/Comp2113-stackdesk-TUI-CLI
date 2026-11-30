@@ -563,3 +563,6 @@ Admin edits go through one domain function, updateBook, so a changed Book ID mov
 
 
 The delete flows reuse the modal forms: a one-field searchable picker resolves the record, then the confirmation page names it before anything is removed. Loan records are deleted by their log index (seq), and deleting an open one calls offerCopies so the freed copy is immediately offered to the queue. The record-actions popup grew from four to six button slots because the Users actions can now include Add/Edit/Delete.
+
+The queue under a book detail is a Menu too, with a custom row transform that keeps the #, User and Status columns aligned with the static header. The page-level CatchEvent maps Right from the book list into the queue, Down past the last queue row into the action bar, Up back to the queue and Left back to the list, so the right-hand detail is part of the keyboard focus graph rather than a read-only panel.
+

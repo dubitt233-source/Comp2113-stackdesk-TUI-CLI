@@ -474,6 +474,45 @@ void testTuiUserHistory(const fs::path& folder) {
 }
 }
 
+void testTuiQueueDetail(const fs::path& folder) {
+    const fs::path db = folder / "queue-detail.db";
+    {
+        State s;
+        s.day = Date::parse("2026-11-01");
+        addBook(s, "BK532", "Database Design", "Nora Bennett", "", 1);
+        addUser(s, "S02", "Jamie Ho", "jamie@example.invalid", Tier::Student);
+        addUser(s, "S04", "Riley Tsang", "riley@example.invalid", Tier::Student);
+        Policies rules;
+        borrowBook(s, rules, "BK532", "S02");
+        reserve(s, "BK532", "S04");
+        Storage storage(db.string());
+        storage.save(s);
+    }
+    App::Options options;
+    options.database = db.string();
+    options.hasDate = true;
+    options.day = Date::parse("2026-11-01");
+    App app(options);
+    const std::string frame = app.renderTuiFrame(170, 40, 4);
+    check(frame.find("Available 0") != std::string::npos,
+          "Reservations shows Available 0 in the detail");
+    check(frame.find("Waiting 1") != std::string::npos,
+          "Reservations shows the waiting count");
+    check(frame.find("# User") != std::string::npos,
+          "Reservations queue header separates # and User");
+    const bool ansiColour = frame.find("\x1b[33m") != std::string::npos;
+    const std::size_t available = frame.find("Available 0");
+    const std::size_t waiting = frame.find("Waiting 1");
+    const bool red = available != std::string::npos &&
+                     frame.rfind("\x1b[31m", available) != std::string::npos &&
+                     available - frame.rfind("\x1b[31m", available) < 32;
+    const bool magenta = waiting != std::string::npos &&
+                         frame.rfind("\x1b[35m", waiting) != std::string::npos &&
+                         waiting - frame.rfind("\x1b[35m", waiting) < 32;
+    check(!ansiColour || (red && magenta),
+          "Reservations tints Available red and Waiting magenta");
+}
+
 int main() {
     fs::path folder = fs::temp_directory_path() / "stackdesk-tests";
     std::error_code ignored;
@@ -501,6 +540,7 @@ int main() {
     testTuiCirculation(folder);
     testTuiEmptyCirculation(folder);
     testTuiUserHistory(folder);
+    testTuiQueueDetail(folder);
 
     fs::remove_all(folder, ignored);
     std::cout << "--------------------\n" << passed << " passed, " << failed << " failed\n";

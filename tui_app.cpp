@@ -119,6 +119,9 @@ struct Ui {
     std::vector<std::string> catalogIds;
     std::vector<BookRow> catalogRows;
     int catalogSelected = 0;
+    std::vector<HoldRow> catalogQueueRows;
+    std::vector<std::string> catalogQueueLabels;
+    int catalogQueueSelected = 0;
 
     std::string userSearch;
     std::vector<std::string> userLabels;
@@ -171,6 +174,9 @@ struct Ui {
     std::string holdSearch;
     Component holdSearchInput;
     int holdSelected = 0;
+    std::vector<HoldRow> holdQueueRows;
+    std::vector<std::string> holdQueueLabels;
+    int holdQueueSelected = 0;
 
     std::string reportPath{"report.csv"};
     std::string reportMessage;
@@ -219,6 +225,8 @@ struct Ui {
     Component onLoanHeaderButton;
     Component recordSearchInput;
     Component holdMenu;
+    Component catalogQueueMenu;
+    Component holdQueueMenu;
     Component reportPathInput;
     Component sidebarMenu;
 
@@ -342,6 +350,18 @@ void focusFormReadyField(Ui& ui) {
 }
 
 // --- data refresh ---------------------------------------------------------
+// Build the selectable queue shown in the detail pane for the chosen book.
+void refreshQueueChoice(Ui& ui, const std::string& bookId,
+                        std::vector<HoldRow>& rows,
+                        std::vector<std::string>& labels, int& selected) {
+    rows.clear();
+    labels.clear();
+    if (!bookId.empty()) rows = queueOf(ui.state, bookId);
+    for (const HoldRow& hold : rows)
+        labels.push_back(std::to_string(hold.position) + "  " + hold.user);
+    selected = clampTo(selected, 0, static_cast<int>(rows.size()) - 1);
+}
+
 void refreshCatalog(Ui& ui) {
     ui.catalogRows = listBooks(ui.state, ui.catalogSearch);
     ui.catalogLabels.clear();
@@ -356,6 +376,14 @@ void refreshCatalog(Ui& ui) {
     }
     ui.catalogSelected = clampTo(ui.catalogSelected, 0,
                                  static_cast<int>(ui.catalogIds.size()) - 1);
+    std::string bookId;
+    if (!ui.catalogRows.empty()) {
+        const int index = clampTo(ui.catalogSelected, 0,
+                                  static_cast<int>(ui.catalogRows.size()) - 1);
+        bookId = ui.catalogRows[static_cast<std::size_t>(index)].id;
+    }
+    refreshQueueChoice(ui, bookId, ui.catalogQueueRows,
+                       ui.catalogQueueLabels, ui.catalogQueueSelected);
 }
 
 void refreshUsers(Ui& ui) {
@@ -628,6 +656,14 @@ void refreshHolds(Ui& ui) {
     }
     ui.holdSelected = clampTo(ui.holdSelected, 0,
                               static_cast<int>(ui.holdIds.size()) - 1);
+    std::string bookId;
+    if (!ui.holdRows.empty()) {
+        const int index = clampTo(ui.holdSelected, 0,
+                                  static_cast<int>(ui.holdRows.size()) - 1);
+        bookId = ui.holdRows[static_cast<std::size_t>(index)].id;
+    }
+    refreshQueueChoice(ui, bookId, ui.holdQueueRows,
+                       ui.holdQueueLabels, ui.holdQueueSelected);
 }
 
 void refreshAll(Ui& ui) {
@@ -1708,7 +1744,8 @@ Element footerBar(const Ui& ui) {
     return hbox(std::move(line));
 }
 
-Element queueTable(const Ui& ui, const std::string& bookId) {
+Element queueTable(const Ui& ui, const std::string& bookId,
+                   const Component& menu = nullptr) {
     const std::vector<HoldRow> queue = queueOf(ui.state, bookId);
     if (queue.empty()) return text("Nobody is waiting for this title.") | dim;
     // Status colours: green for a ready pickup, amber for a reader still
@@ -1719,9 +1756,14 @@ Element queueTable(const Ui& ui, const std::string& bookId) {
                    : text(tui::padRight(shortText(value, static_cast<std::size_t>(width)), width));
     };
     Elements lines;
-    lines.push_back(hbox({cell("#", 3, true), cell("User", 22, false),
+    lines.push_back(hbox({text("  "), cell("#", 3, true), text(" "),
+                          cell("User", 22, false),
                           cell("Status", 24, false)}) | bold);
     lines.push_back(separator());
+    if (menu) {
+        lines.push_back(menu->Render());
+        return vbox(std::move(lines));
+    }
     const std::size_t shown = std::min<std::size_t>(queue.size(), 6);
     for (std::size_t i = 0; i < shown; ++i) {
         const HoldRow& hold = queue[i];
@@ -1731,7 +1773,8 @@ Element queueTable(const Ui& ui, const std::string& bookId) {
         Element statusElement = text(tui::padRight(shortText(status, 24), 24));
         statusElement |= color(hold.ready ? Color::Green : Color::Yellow);
         lines.push_back(hbox({
-            cell(std::to_string(hold.position), 3, true),
+            text("  "),
+            cell(std::to_string(hold.position), 3, true), text(" "),
             cell(readerNameOf(ui, hold.user) + " (" + hold.user + ")", 22, false),
             statusElement,
         }));
@@ -1739,6 +1782,30 @@ Element queueTable(const Ui& ui, const std::string& bookId) {
     if (queue.size() > shown)
         lines.push_back(text("... " + std::to_string(queue.size() - shown) + " more") | dim);
     return vbox(std::move(lines));
+}
+
+Element queueMenuRow(const Ui& ui, const std::vector<HoldRow>& rows,
+                     const EntryState& state) {
+    if (state.index < 0 || static_cast<std::size_t>(state.index) >= rows.size())
+        return text(state.label);
+    const HoldRow& hold = rows[static_cast<std::size_t>(state.index)];
+    const auto cell = [](const std::string& value, int width, bool right) {
+        return right
+                   ? text(tui::padLeft(shortText(value, static_cast<std::size_t>(width)), width))
+                   : text(tui::padRight(shortText(value, static_cast<std::size_t>(width)), width));
+    };
+    const std::string status =
+        hold.ready ? "ready until " + hold.offered.plus(2).str() : "waiting";
+    Element statusElement = cell(status, 24, false);
+    statusElement |= color(hold.ready ? Color::Green : Color::Yellow);
+    Element line = hbox({
+        text(state.active ? "> " : "  "),
+        cell(std::to_string(hold.position), 3, true), text(" "),
+        cell(readerNameOf(ui, hold.user) + " (" + hold.user + ")", 22, false),
+        statusElement,
+    });
+    if (state.focused) line |= inverted;
+    return line;
 }
 
 Element catalogDetail(const Ui& ui, const BookRow* book) {
@@ -1765,7 +1832,7 @@ Element catalogDetail(const Ui& ui, const BookRow* book) {
     body.push_back(paragraph(book->brief.empty() ? std::string("(no brief)") : book->brief) | dim);
     body.push_back(separator());
     body.push_back(text("Reservation queue") | bold);
-    body.push_back(queueTable(ui, book->id));
+    body.push_back(queueTable(ui, book->id, ui.catalogQueueMenu));
     return vbox(std::move(body));
 }
 
@@ -1870,12 +1937,19 @@ Element holdDetail(const Ui& ui, const BookRow* book) {
     body.push_back(text(book->title) | bold | color(Color::Cyan));
     body.push_back(text("ID: " + book->id) | dim);
     body.push_back(separator());
-    body.push_back(text("Available " + std::to_string(book->available) +
-                        "   On loan " + std::to_string(book->onLoan) +
-                        "   Waiting " + std::to_string(book->waiting)));
+    Element available = text("Available " + std::to_string(book->available));
+    available |= color(book->available > 0 ? Color::Green : Color::Red);
+    Element waiting = text("   Waiting " + std::to_string(book->waiting));
+    if (book->waiting > 0) waiting |= color(Color::Magenta);
+    else waiting |= dim;
+    body.push_back(hbox({
+        available,
+        text("   On loan " + std::to_string(book->onLoan)),
+        waiting,
+    }));
     body.push_back(separator());
     body.push_back(text("Queue") | bold);
-    body.push_back(queueTable(ui, book->id));
+    body.push_back(queueTable(ui, book->id, ui.holdQueueMenu));
     return vbox(std::move(body));
 }
 
@@ -2081,15 +2155,98 @@ Component buildCatalog(Ui& ui) {
         if (const BookRow* book = selectedCatalogBook(*u))
             openBookActions(*u, book->id);
     };
+    MenuOption queueOption = MenuOption::Vertical();
+    queueOption.entries_option.transform = [u](const EntryState& state) {
+        return queueMenuRow(*u, u->catalogQueueRows, state);
+    };
+    queueOption.on_enter = [u] {
+        refreshCatalog(*u);
+        if (u->catalogQueueRows.empty()) return;
+        const std::size_t index = static_cast<std::size_t>(clampTo(
+            u->catalogQueueSelected, 0,
+            static_cast<int>(u->catalogQueueRows.size()) - 1));
+        const HoldRow& hold = u->catalogQueueRows[index];
+        const BookRow* book = selectedCatalogBook(*u);
+        if (book == nullptr) return;
+        const std::string bookId = book->id;
+        const std::string userId = hold.user;
+        openRecordAction(*u, readerNameOf(*u, userId),
+                         {"Book      " + bookTitleOf(*u, bookId) + " (" + bookId + ")",
+                          "Queue position " + std::to_string(hold.position)},
+                         {{"Cancel a reservation", [u, bookId, userId] {
+                               openCancelHoldForm(*u, bookId, userId);
+                           }}});
+    };
+    Component queue =
+        focusSwitch(Menu(&ui.catalogQueueLabels, &ui.catalogQueueSelected,
+                         queueOption),
+                    [actions] { actions->TakeFocus(); },
+                    [u] { u->bookMenu->TakeFocus(); });
     Component list = focusSwitch(Menu(&ui.catalogLabels, &ui.catalogSelected,
                                      catalogOption),
-                                 [actions] { actions->TakeFocus(); },
+                                 [u, actions] {
+                                     if (!u->catalogQueueRows.empty())
+                                         u->catalogQueueMenu->TakeFocus();
+                                     else
+                                         actions->TakeFocus();
+                                 },
                                  [u] { u->bookSearchInput->TakeFocus(); });
     Component bar = focusSwitch(actions, [u] { u->bookSearchInput->TakeFocus(); },
-                                [list] { list->TakeFocus(); });
+                                [u, list] {
+                                    if (!u->catalogQueueRows.empty())
+                                        u->catalogQueueMenu->TakeFocus();
+                                    else
+                                        list->TakeFocus();
+                                });
     ui.bookMenu = list;
-    auto focus = Container::Vertical({ui.bookSearchInput, list, bar});
-    return Renderer(focus, [u, actions] {
+    ui.catalogQueueMenu = queue;
+    auto focus = Container::Vertical({
+        ui.bookSearchInput, list,
+        Maybe(queue, [u] { return !u->catalogQueueRows.empty(); }), bar,
+    });
+    auto navigation = CatchEvent(focus, [u, list, actions](Event event) {
+        const bool queueEmpty = u->catalogQueueRows.empty();
+        if (event == Event::ArrowRight) {
+            if (list->Focused() && !queueEmpty) {
+                u->catalogQueueSelected = 0;
+                u->catalogQueueMenu->TakeFocus();
+                return true;
+            }
+            return false;
+        }
+        if (event == Event::ArrowLeft) {
+            if (u->catalogQueueMenu && u->catalogQueueMenu->Focused()) {
+                list->TakeFocus();
+                return true;
+            }
+            return false;
+        }
+        if (event == Event::ArrowDown && u->catalogQueueMenu &&
+            u->catalogQueueMenu->Focused() && !queueEmpty) {
+            if (u->catalogQueueSelected + 1 >=
+                static_cast<int>(u->catalogQueueRows.size())) {
+                actions->TakeFocus();
+                return true;
+            }
+            return false;
+        }
+        if (event == Event::ArrowUp) {
+            if (actions->Focused() && !queueEmpty) {
+                u->catalogQueueSelected =
+                    static_cast<int>(u->catalogQueueRows.size()) - 1;
+                u->catalogQueueMenu->TakeFocus();
+                return true;
+            }
+            if (u->catalogQueueMenu && u->catalogQueueMenu->Focused() &&
+                u->catalogQueueSelected == 0) {
+                list->TakeFocus();
+                return true;
+            }
+            return false;
+        }
+        return false;
+    });
+    return Renderer(navigation, [u, actions] {
         refreshCatalog(*u);
         const BookRow* book = selectedCatalogBook(*u);
         return vbox({
@@ -2747,14 +2904,96 @@ Component buildReservations(Ui& ui) {
         refreshHolds(*u);
         openHoldActions(*u, holdBookId(*u));
     };
+    MenuOption queueOption = MenuOption::Vertical();
+    queueOption.entries_option.transform = [u](const EntryState& state) {
+        return queueMenuRow(*u, u->holdQueueRows, state);
+    };
+    queueOption.on_enter = [u] {
+        refreshHolds(*u);
+        if (u->holdQueueRows.empty()) return;
+        const std::size_t index = static_cast<std::size_t>(clampTo(
+            u->holdQueueSelected, 0,
+            static_cast<int>(u->holdQueueRows.size()) - 1));
+        const HoldRow& hold = u->holdQueueRows[index];
+        const BookRow* book = selectedHoldBook(*u);
+        if (book == nullptr) return;
+        const std::string bookId = book->id;
+        const std::string userId = hold.user;
+        openRecordAction(*u, readerNameOf(*u, userId),
+                         {"Book      " + bookTitleOf(*u, bookId) + " (" + bookId + ")",
+                          "Queue position " + std::to_string(hold.position)},
+                         {{"Cancel a reservation", [u, bookId, userId] {
+                               openCancelHoldForm(*u, bookId, userId);
+                           }}});
+    };
+    Component queue =
+        focusSwitch(Menu(&ui.holdQueueLabels, &ui.holdQueueSelected, queueOption),
+                    [actions] { actions->TakeFocus(); },
+                    [u] { u->holdMenu->TakeFocus(); });
     Component list = focusSwitch(Menu(&ui.holdLabels, &ui.holdSelected, holdOption),
-                                 [actions] { actions->TakeFocus(); },
+                                 [u, actions] {
+                                     if (!u->holdQueueRows.empty())
+                                         u->holdQueueMenu->TakeFocus();
+                                     else
+                                         actions->TakeFocus();
+                                 },
                                  [u] { u->holdSearchInput->TakeFocus(); });
     Component bar = focusSwitch(actions, [u] { u->holdSearchInput->TakeFocus(); },
-                                [list] { list->TakeFocus(); });
+                                [u, list] {
+                                    if (!u->holdQueueRows.empty())
+                                        u->holdQueueMenu->TakeFocus();
+                                    else
+                                        list->TakeFocus();
+                                });
     ui.holdMenu = list;
-    auto focus = Container::Vertical({ui.holdSearchInput, list, bar});
-    return Renderer(focus, [u, actions] {
+    ui.holdQueueMenu = queue;
+    auto focus = Container::Vertical({
+        ui.holdSearchInput, list,
+        Maybe(queue, [u] { return !u->holdQueueRows.empty(); }), bar,
+    });
+    auto navigation = CatchEvent(focus, [u, list, actions](Event event) {
+        const bool queueEmpty = u->holdQueueRows.empty();
+        if (event == Event::ArrowRight) {
+            if (list->Focused() && !queueEmpty) {
+                u->holdQueueSelected = 0;
+                u->holdQueueMenu->TakeFocus();
+                return true;
+            }
+            return false;
+        }
+        if (event == Event::ArrowLeft) {
+            if (u->holdQueueMenu && u->holdQueueMenu->Focused()) {
+                list->TakeFocus();
+                return true;
+            }
+            return false;
+        }
+        if (event == Event::ArrowDown && u->holdQueueMenu &&
+            u->holdQueueMenu->Focused() && !queueEmpty) {
+            if (u->holdQueueSelected + 1 >=
+                static_cast<int>(u->holdQueueRows.size())) {
+                actions->TakeFocus();
+                return true;
+            }
+            return false;
+        }
+        if (event == Event::ArrowUp) {
+            if (actions->Focused() && !queueEmpty) {
+                u->holdQueueSelected =
+                    static_cast<int>(u->holdQueueRows.size()) - 1;
+                u->holdQueueMenu->TakeFocus();
+                return true;
+            }
+            if (u->holdQueueMenu && u->holdQueueMenu->Focused() &&
+                u->holdQueueSelected == 0) {
+                list->TakeFocus();
+                return true;
+            }
+            return false;
+        }
+        return false;
+    });
+    return Renderer(navigation, [u, actions] {
         refreshHolds(*u);
         const BookRow* book = selectedHoldBook(*u);
         Elements body;

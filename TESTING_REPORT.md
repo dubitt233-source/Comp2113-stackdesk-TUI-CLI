@@ -1,9 +1,9 @@
 # StackDesk System Testing Report
 
-The terminal desk passed **100 of 100** automated checks on Linux with GCC 13 and the
+The terminal desk passed **104 of 104** automated checks on Linux with GCC 13 and the
 `-std=c++17 -pedantic-errors` flags. The 53 domain checks cover borrowing, returns,
 same-day return ordering, limits and reservations;
-forty-three headless TUI checks cover the overview dashboard and the circulation register,
+forty-seven headless TUI checks cover the overview dashboard and the circulation register,
 and four lock-lifecycle checks cover the database lock. The test
 suite is itself a
 C++ program (`tests/run_tests.cpp`) linked against the same library objects as the
@@ -14,7 +14,7 @@ make test
 ~~~
 
 The counts were confirmed on Ubuntu 24.04.1 (WSL2) with g++ 13.3.0 and re-run on
-Windows/MinGW with g++ 15.2.0; both builds reported `100 passed, 0 failed`.
+Windows/MinGW with g++ 15.2.0; both builds reported `104 passed, 0 failed`.
 
 ## Test strategy
 
@@ -160,7 +160,7 @@ A missing primary with a backup present is refused instead of starting empty.
 
 ### TUI frame checks (headless, part of `make test`)
 
-These forty-three checks render `App::renderTuiFrame(width, 34, section, filter)` from a
+These forty-seven checks render `App::renderTuiFrame(width, 34, section, filter)` from a
 seeded temporary database. Nothing is displayed and no key is pressed.
 
 | Check | Expected behaviour |
@@ -184,6 +184,10 @@ seeded temporary database. Nothing is displayed and no key is pressed.
 | TUI reservations frame has the search box | The reservations frame contains the `search title, author, id or topic` placeholder. |
 | TUI reservations search row shows the Shift+Up hint | The reservations search row contains `(Shift + Up)`. |
 | TUI reservations frame keeps the hint below the buttons | The `Pick a title to see its FIFO reservation queue.` sentence still appears after the search box was added. |
+| Reservations shows Available 0 in the detail | The queue detail prints `Available 0`. |
+| Reservations shows the waiting count | The queue detail prints `Waiting 1`. |
+| Reservations queue header separates # and User | The queue header contains `# User`. |
+| Reservations tints Available red and Waiting magenta | ANSI red and magenta wrap those tokens on Linux. |
 | circulation frame shows book titles | An open loan for BK532 is shown as `Database Design`, not by its id. |
 | circulation frame shows reader names | The loan's reader S02 is shown as `Jamie Ho`. |
 | circulation frame shows how many days a loan is overdue | With the desk date advanced to 2026-11-20, a loan due 2026-11-15 reads `5d overdue`. |
@@ -272,17 +276,17 @@ the same layout is asserted deterministically by the frame checks above.
 
 ## Results
 
-All 100 checks passed:
+All 104 checks passed:
 
 ~~~
 $ make test
-100 passed, 0 failed
+104 passed, 0 failed
 ~~~
 
 The build is warning-free under `-std=c++17 -pedantic-errors -I. -O2 -Wall -Wextra
 -Wpedantic` (with `-pthread` added for the TUI translation unit and the final link) on
 Ubuntu 24.04.1 with g++ 13.3.0. The vendored header is addressed by its
-repository-relative path, so no extra include flag is needed. The 53 domain, forty-three
-TUI and four lock checks also reported `100 passed, 0 failed` on Windows/MinGW g++ 15.2.0,
+repository-relative path, so no extra include flag is needed. The 53 domain, forty-seven
+TUI and four lock checks also reported `104 passed, 0 failed` on Windows/MinGW g++ 15.2.0,
 where only the third-party translation unit relaxes `-pedantic-errors` to work around the
 vendored header's `NOMINMAX` redefinition.
