@@ -245,8 +245,9 @@ the path shown and that an existing file is refused, and lets that path be edite
 The dialogs that ask for a book or a reader — Borrow, Return, Renew, Join the waiting
 queue and Cancel a reservation — use live searches instead of plain id boxes, the same
 idea as the search bar on the Catalog screen. Typing part of an id, title, name or tier
-shows the matching records under the field; `Up`/`Down` moves through them and `Enter`
-takes the highlighted record and moves to the next field. The Catalog and Circulation
+shows up to five matching records under the field; `Up`/`Down` moves through them and
+cycles through the hidden remainder at the top/bottom edge, and `Enter` takes the
+highlighted record and moves to the next field. The Catalog and Circulation
 `Borrow` buttons and the Users screen `Borrow book` button all open the Borrow dialog,
 with the currently selected record already filled in.
 

@@ -268,6 +268,7 @@ walk, with `Left` reversing out to the section menu, `Left`/`Right` stepping out
 search box at its text edges, and `Up`/`Down` stepping into the records); the
 record search box filtering the current tab by book title, book id and reader name; the
 Overview dashboard traversal (Catalog at a glance and paged Pickup queue) checked;
+Searchable picker windows cycling five results (Up at the top reveals the hidden tail, Down at the bottom wraps) checked with pty scripts;
 Shift+Up shortcut focusing the search box on each list page; Shift+Left returning to the
 section menu from each page, including while the cursor is inside a search box; Shift+Down
 jumping to the first button of each page's action bar; the

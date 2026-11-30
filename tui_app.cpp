@@ -220,6 +220,7 @@ struct Ui {
     std::array<std::vector<std::string>, kMaxFields> pickerIds;
     std::array<std::string, kMaxFields> pickerNote;
     std::array<int, kMaxFields> pickerSelected{};
+    std::array<int, kMaxFields> pickerStart{};
     // Cursor of each dialog field, so a prefilled value is edited from its end
     // instead of from the first character.
     std::array<int, kMaxFields> formCursor{};
@@ -344,6 +345,7 @@ void openForm(Ui& ui, std::string title, std::vector<std::string> labels,
                                    ? pickers[static_cast<std::size_t>(i)]
                                    : PickerKind::None;
         ui.pickerSelected[i] = 0;
+        ui.pickerStart[i] = 0;
         ui.pickerLabels[i].clear();
         ui.pickerIds[i].clear();
         ui.pickerNote[i].clear();
@@ -825,45 +827,86 @@ void refreshPicker(Ui& ui, int field) {
     const std::size_t index = static_cast<std::size_t>(field);
     std::vector<std::string>& labels = ui.pickerLabels[index];
     std::vector<std::string>& ids = ui.pickerIds[index];
-    labels.clear();
-    ids.clear();
-    ui.pickerNote[index].clear();
-    const PickerKind kind = ui.formPickerKind[index];
     const std::string term = trimText(ui.formValues[index]);
+    std::vector<std::string> allLabels;
+    std::vector<std::string> allIds;
+    const PickerKind kind = ui.formPickerKind[index];
     if (kind == PickerKind::Books) {
         for (const BookRow& row : listBooks(ui.state, term)) {
-            labels.push_back(row.id + "  " + shortText(row.title, 26));
-            ids.push_back(row.id);
+            allLabels.push_back(row.id + "  " + shortText(row.title, 26));
+            allIds.push_back(row.id);
         }
     } else if (kind == PickerKind::Users) {
         for (const UserRow& row : listUsers(ui.state, term)) {
-            labels.push_back(row.id + "  " + shortText(row.name, 20) + "  (" +
-                             tierName(row.tier) + ")");
-            ids.push_back(row.id);
+            allLabels.push_back(row.id + "  " + shortText(row.name, 20) + "  (" +
+                                tierName(row.tier) + ")");
+            allIds.push_back(row.id);
         }
     } else {
         return;
     }
-    if (ids.size() > static_cast<std::size_t>(kPickerRows)) {
-        ui.pickerNote[index] =
-            "+" + std::to_string(ids.size() - static_cast<std::size_t>(kPickerRows)) +
-            " more; keep typing to narrow";
-        labels.resize(static_cast<std::size_t>(kPickerRows));
-        ids.resize(static_cast<std::size_t>(kPickerRows));
+    if (allIds.empty()) {
+        allLabels.push_back("(no matching record)");
+        allIds.emplace_back();
     }
-    if (ids.empty()) {
-        labels.push_back("(no matching record)");
-        ids.emplace_back();
+    // A changed search result starts a fresh window; ordinary redraws keep the
+    // circular scroll position.
+    if (allIds != ids) {
+        ui.pickerStart[index] = 0;
+        ui.pickerSelected[index] = 0;
     }
-    ui.pickerSelected[index] = clampTo(ui.pickerSelected[index], 0,
-                                       static_cast<int>(ids.size()) - 1);
+    ids = allIds;
+    const int total = static_cast<int>(ids.size());
+    const int visible = std::min(kPickerRows, total);
+    const int maxStart = total > visible ? total - visible : 0;
+    const int start = clampTo(ui.pickerStart[index], 0, maxStart);
+    ui.pickerStart[index] = start;
+    ui.pickerSelected[index] = clampTo(ui.pickerSelected[index], 0, visible - 1);
+    labels.clear();
+    for (int k = 0; k < visible; ++k)
+        labels.push_back(allLabels[static_cast<std::size_t>(start + k)]);
+    ui.pickerNote[index].clear();
+    if (total > visible)
+        ui.pickerNote[index] = "showing " + std::to_string(start + 1) + "-" +
+                               std::to_string(start + visible) + " of " +
+                               std::to_string(total) + " (↑/↓ cycles)";
 }
 
 void bumpPicker(Ui& ui, int field, int delta) {
     const std::size_t index = static_cast<std::size_t>(field);
-    const int size = static_cast<int>(ui.pickerIds[index].size());
-    if (size <= 1) return;
-    ui.pickerSelected[index] = clampTo(ui.pickerSelected[index] + delta, 0, size - 1);
+    const int total = static_cast<int>(ui.pickerIds[index].size());
+    if (total <= 1) return;
+    const int visible = std::min(kPickerRows, total);
+    int start = clampTo(ui.pickerStart[index], 0,
+                        total > visible ? total - visible : 0);
+    int selected = clampTo(ui.pickerSelected[index], 0, visible - 1);
+    if (delta < 0) {
+        if (selected > 0) {
+            --selected;
+        } else if (total <= visible) {
+            selected = visible - 1;
+        } else if (start == 0) {
+            start = total - visible;
+            selected = visible - 1;
+        } else {
+            --start;
+            selected = 0;
+        }
+    } else {
+        if (selected + 1 < visible) {
+            ++selected;
+        } else if (total <= visible) {
+            selected = 0;
+        } else if (start + visible < total) {
+            ++start;
+            selected = visible - 1;
+        } else {
+            start = 0;
+            selected = 0;
+        }
+    }
+    ui.pickerStart[index] = start;
+    ui.pickerSelected[index] = selected;
 }
 
 void advanceFormField(Ui& ui, int field) {
@@ -880,14 +923,20 @@ void choosePicker(Ui& ui, int field) {
     const std::size_t index = static_cast<std::size_t>(field);
     std::vector<std::string>& ids = ui.pickerIds[index];
     if (!ids.empty()) {
-        const int selected = clampTo(ui.pickerSelected[index], 0,
-                                     static_cast<int>(ids.size()) - 1);
-        const std::string& id = ids[static_cast<std::size_t>(selected)];
-        if (!id.empty()) {
-            ui.formValues[index] = id;
-            ui.formCursor[index] = static_cast<int>(id.size());
-            ui.pickerSelected[index] = 0;
+        const int visible = std::min(kPickerRows, static_cast<int>(ids.size()));
+        const int selected = clampTo(ui.pickerSelected[index], 0, visible - 1);
+        const int global = clampTo(ui.pickerStart[index], 0,
+                                   static_cast<int>(ids.size()) - visible) +
+                           selected;
+        if (global >= 0 && global < static_cast<int>(ids.size())) {
+            const std::string& id = ids[static_cast<std::size_t>(global)];
+            if (!id.empty()) {
+                ui.formValues[index] = id;
+                ui.formCursor[index] = static_cast<int>(id.size());
+            }
         }
+        ui.pickerSelected[index] = 0;
+        ui.pickerStart[index] = 0;
     }
     advanceFormField(ui, field);
 }
@@ -3686,7 +3735,10 @@ Component buildForm(Ui& ui) {
         InputOption option = InputOption::Spacious();
         option.multiline = false;
         option.cursor_position = &ui.formCursor[static_cast<std::size_t>(i)];
-        option.on_change = [u, i] { u->pickerSelected[static_cast<std::size_t>(i)] = 0; };
+        option.on_change = [u, i] {
+            u->pickerSelected[static_cast<std::size_t>(i)] = 0;
+            u->pickerStart[static_cast<std::size_t>(i)] = 0;
+        };
         option.on_enter = [u, i] { advanceFormField(*u, i); };
         Component input =
             Input(&ui.formValues[static_cast<std::size_t>(i)], "", option);
@@ -3801,10 +3853,12 @@ Component buildForm(Ui& ui) {
                 rows.push_back(hbox({text(""), text("   no matching record") | dim}));
                 continue;
             }
+            const std::vector<std::string>& visible =
+                u->pickerLabels[index];
             Elements matches;
-            matches.reserve(ids.size());
-            for (std::size_t k = 0; k < ids.size(); ++k) {
-                Element row = text(u->pickerLabels[index][k]);
+            matches.reserve(visible.size());
+            for (std::size_t k = 0; k < visible.size(); ++k) {
+                Element row = text(visible[k]);
                 if (static_cast<int>(k) == u->pickerSelected[index]) row |= inverted;
                 matches.push_back(row);
             }
