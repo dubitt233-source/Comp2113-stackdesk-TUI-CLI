@@ -164,20 +164,4 @@ bool loanIsInvalid(const LoanRow& row, Date today) {
     if (row.returned < row.issued) return true;
     return today < row.returned;
 }
-
-int removeInvalidLoans(State& s) {
-    int removed = 0;
-    for (std::size_t i = s.loans.size(); i-- > 0;) {
-        if (!loanIsInvalid(s.loans[i], s.day)) continue;
-        const Loan gone = s.loans[i];
-        s.loans.erase(s.loans.begin() + static_cast<std::ptrdiff_t>(i));
-        ++removed;
-        if (!gone.closed) {
-            const auto it = s.books.find(gone.book);
-            if (it != s.books.end())
-                offerCopies(it->second, activeCopies(s, gone.book), s.day);
-        }
-    }
-    return removed;
-}
 }

@@ -575,3 +575,6 @@ The same activity floor is surfaced in the UI: efreshLoans records it in the Ui
 
 The date form keeps a separate ormErrorDate token: when dvanceDay rejects a date, the error renderer splits the message into red prefix, magenta bold date and red suffix, matching the purple activity marker in the register.
 
+
+With the activity-floor guard, every accepted action keeps the loan log valid: the current version no longer creates invalid records from a clean snapshot, so the bulk Remove Invalid UI was removed. Only legacy or hand-edited snapshots can contain invalid dates; they stay red and can be deleted individually, and a randomized mix of date moves and actions asserts the invariant in the test suite.
+

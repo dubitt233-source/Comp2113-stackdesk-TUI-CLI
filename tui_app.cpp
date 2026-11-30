@@ -1163,40 +1163,6 @@ void openDeleteLoanConfirm(Ui& ui, int seq) {
     });
 }
 
-void openRemoveInvalidConfirm(Ui& ui) {
-    Ui* u = &ui;
-    std::vector<std::string> lines;
-    int count = 0;
-    for (const Loan& loan : ui.state.loans) {
-        if (!loanIsInvalid(loan, ui.state.day)) continue;
-        ++count;
-        if (count > 5) continue;
-        lines.push_back("Book      " + bookTitleOf(ui, loan.book) + " (" + loan.book + ")");
-        lines.push_back("Reader    " + readerNameOf(ui, loan.user) + " (" + loan.user +
-                        ")   " + (loan.closed ? "returned " + loan.returned.str()
-                                             : "borrowed " + loan.issued.str()));
-    }
-    if (count == 0) {
-        setStatus(ui, "No invalid loan records.", false);
-        return;
-    }
-    if (count > 5)
-        lines.push_back("... and " + std::to_string(count - 5) + " more invalid record(s)");
-    lines.insert(lines.begin(), "Invalid records: " + std::to_string(count));
-    lines.push_back("This permanently removes these loan records.");
-    askConfirm(*u, "Confirm removal", std::move(lines), [u] {
-        try {
-            const int removed = removeInvalidLoans(u->state);
-            afterChange(*u, "Removed " + std::to_string(removed) +
-                                " invalid loan record(s)");
-            closeConfirm(*u);
-        } catch (const std::exception& error) {
-            closeConfirm(*u);
-            setStatus(*u, error.what(), true);
-        }
-    });
-}
-
 void openLoanAction(Ui& ui, const LoanRow* loan) {
     if (loan == nullptr) return;
     Ui* u = &ui;
@@ -2696,16 +2662,11 @@ Component buildCirculation(Ui& ui) {
         if (const LoanRow* row = selectedLoan(*u))
             openDeleteLoanConfirm(*u, row->seq);
     }, boxButton());
-    auto removeInvalidButton = Button("Remove Invalid", [u] {
-        refreshLoans(*u);
-        openRemoveInvalidConfirm(*u);
-    }, boxButton());
     auto setDate = Maybe(setDateButton, admin);
     auto resetTime = Maybe(resetTimeButton, admin);
     auto deleteRecord = Maybe(deleteRecordButton, admin);
-    auto removeInvalid = Maybe(removeInvalidButton, admin);
     auto actions = Container::Horizontal({borrow, giveBack, renew, setDate,
-                                          resetTime, deleteRecord, removeInvalid});
+                                          resetTime, deleteRecord});
     ui.pageActionStarts[3] = borrow;
 
     // Group titles of the Active view are foldable buttons, like the collapsible
@@ -2848,7 +2809,7 @@ Component buildCirculation(Ui& ui) {
         focus,
         [u, activeTab, recentTab, returnedTab, borrow, giveBackButton,
          renewButton, setDateButton, resetTimeButton, deleteRecordButton,
-         removeInvalidButton, firstRecord, lastRecord](Event event) {
+         firstRecord, lastRecord](Event event) {
             const auto focusSearch = [u] {
                 u->recordSearchCursor =
                     static_cast<int>(u->circulationSearch.size());
@@ -2878,7 +2839,6 @@ Component buildCirculation(Ui& ui) {
                     stops.push_back(setDateButton);
                     stops.push_back(resetTimeButton);
                     stops.push_back(deleteRecordButton);
-                    stops.push_back(removeInvalidButton);
                 }
                 int current = -1;
                 for (std::size_t i = 0; i < stops.size(); ++i) {
@@ -2914,8 +2874,7 @@ Component buildCirculation(Ui& ui) {
             const bool onActions = borrow->Focused() || giveBackButton->Focused() ||
                                    renewButton->Focused() || setDateButton->Focused() ||
                                    resetTimeButton->Focused() ||
-                                   deleteRecordButton->Focused() ||
-                                   removeInvalidButton->Focused();
+                                   deleteRecordButton->Focused();
             if (event == Event::ArrowDown && onTabs) {
                 if (Component target = firstRecord()) target->TakeFocus();
                 else borrow->TakeFocus();
@@ -2930,8 +2889,7 @@ Component buildCirculation(Ui& ui) {
         });
     return Renderer(navigation, [u, actions, activeTab, recentTab, returnedTab,
                                  borrow, giveBackButton, renewButton, setDateButton,
-                                 resetTimeButton, deleteRecordButton,
-                                 removeInvalidButton] {
+                                 resetTimeButton, deleteRecordButton] {
         refreshLoans(*u);
         const bool searching = !trimText(u->circulationSearch).empty();
         // Remember which Active group the keyboard was last in, so the Return
@@ -3021,7 +2979,6 @@ Component buildCirculation(Ui& ui) {
             addButton(setDateButton);
             addButton(resetTimeButton);
             addButton(deleteRecordButton);
-            addButton(removeInvalidButton);
         }
         body.push_back(hflow(std::move(buttonRow)));
         body.push_back(hbox({filler(),

@@ -237,10 +237,54 @@ void testInvalidLoans() {
     State removed = sample();
     borrowBook(removed, rules, "B1", "S1");
     removed.day = Date::parse("2025-12-31");
-    const int count = removeInvalidLoans(removed);
-    check(count == 1 && removed.loans.empty() &&
+    deleteLoan(removed, 0);
+    check(removed.loans.empty() &&
               bookRow(removed, removed.books.at("B1")).available == 1,
-          "Remove Invalid removes the invalid loan and frees the copy");
+          "Delete record removes an invalid loan and frees the copy");
+}
+
+// With the date floor in place, arbitrary mixes of accepted actions and date
+// moves must never produce a loan whose stored dates are impossible.
+void testDateTravelInvariant() {
+    State s = sample();
+    Policies rules;
+    bool valid = true;
+    bool floorHeld = true;
+    int accepted = 0;
+    unsigned state = 12345u;
+    for (int step = 0; step < 400 && valid && floorHeld; ++step) {
+        state = state * 1103515245u + 12345u;
+        const int action = static_cast<int>((state >> 16) % 4u);
+        bool did = false;
+        try {
+            if (action == 0) {
+                const char* books[] = {"B1", "B2"};
+                const char* users[] = {"S1", "F1"};
+                borrowBook(s, rules, books[(state >> 8) % 2u],
+                           users[(state >> 12) % 2u]);
+            } else if (action == 1) {
+                returnBook(s, (state >> 8) % 2u ? "B1" : "B2",
+                           (state >> 12) % 2u ? "S1" : "F1");
+            } else if (action == 2) {
+                renewLoan(s, rules, (state >> 8) % 2u ? "B1" : "B2",
+                          (state >> 12) % 2u ? "S1" : "F1");
+            } else {
+                const int delta = static_cast<int>((state >> 8) % 21u) - 10;
+                advanceDay(s, s.day.plus(delta));
+            }
+            did = true;
+        } catch (const std::exception&) {
+            // Rejected operations are expected; the state must stay valid.
+        }
+        if (did) ++accepted;
+        for (const Loan& loan : s.loans)
+            if (loanIsInvalid(loan, s.day)) valid = false;
+        Date floor;
+        if (latestActivityDate(s, floor) && s.day < floor) floorHeld = false;
+    }
+    check(valid && accepted > 20,
+          "random date/action sequence never creates an invalid loan");
+    check(floorHeld, "the desk date never falls below the activity floor");
 }
 
 void testLoanLimit() {
@@ -612,8 +656,8 @@ void testTuiInvalidLoans(const fs::path& folder) {
     const std::string active = app.renderTuiFrame(170, 40, 3);
     check(active.find("Invalid (due to set date)") != std::string::npos,
           "Circulation marks a future loan as Invalid");
-    check(active.find("Remove Invalid") != std::string::npos,
-          "Circulation has a Remove Invalid button");
+    check(active.find("Remove Invalid") == std::string::npos,
+          "Circulation no longer has a Remove Invalid button");
     const std::string returned = app.renderTuiFrame(170, 40, 3, 2);
     check(plainText(returned).find("Returned 2026-01-05 (invalid)") !=
               std::string::npos,
@@ -646,6 +690,7 @@ int main() {
     testAdminEdits();
     testDeleteLoan();
     testInvalidLoans();
+    testDateTravelInvariant();
     testLoanLimit();
     testRenewal();
     testOverdue();

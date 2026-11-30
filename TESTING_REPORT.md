@@ -1,7 +1,7 @@
 # StackDesk System Testing Report
 
-The terminal desk passed **121 of 121** automated checks on Linux with GCC 13 and the
-`-std=c++17 -pedantic-errors` flags. The 65 domain checks cover borrowing, returns,
+The terminal desk passed **123 of 123** automated checks on Linux with GCC 13 and the
+`-std=c++17 -pedantic-errors` flags. The 67 domain checks cover borrowing, returns,
 same-day return ordering, limits and reservations;
 fifty-two headless TUI checks cover the overview dashboard and the circulation register,
 and four lock-lifecycle checks cover the database lock. The test
@@ -14,7 +14,7 @@ make test
 ~~~
 
 The counts were confirmed on Ubuntu 24.04.1 (WSL2) with g++ 13.3.0 and re-run on
-Windows/MinGW with g++ 15.2.0; both builds reported `121 passed, 0 failed`.
+Windows/MinGW with g++ 15.2.0; both builds reported `123 passed, 0 failed`.
 
 ## Test strategy
 
@@ -116,7 +116,9 @@ is wrong.
 | a return before the issue date is invalid | `returned < issued` is invalid. |
 | a return recorded in the future is invalid | `returned > today` is invalid. |
 | a late but chronological return is valid | A late return after the due date stays valid. |
-| Remove Invalid removes the invalid loan and frees the copy | Bulk removal drops the record and restores stock. |
+| Delete record removes an invalid loan and frees the copy | Individual deletion of an invalid record restores stock. |
+| random date/action sequence never creates an invalid loan | 400 mixed borrow/return/renew/date moves all keep stored dates valid. |
+| the desk date never falls below the activity floor | Every accepted date move stays at or after the latest recorded activity. |
 | student capped at three titles | The fourth simultaneous borrow is refused. |
 
 ### Renewal
@@ -192,7 +194,7 @@ seeded temporary database. Nothing is displayed and no key is pressed.
 | Users action bar puts Add user before Edit user | `Add user` appears before `Edit user` in the rendered bar. |
 | TUI circulation has a Delete record button | Admin rendering shows the `Delete record` button. |
 | Circulation marks a future loan as Invalid | The Active frame shows `Invalid (due to set date)`. |
-| Circulation has a Remove Invalid button | Admin rendering shows `Remove Invalid`. |
+| Circulation no longer has a Remove Invalid button | The button is absent from the Admin action bar. |
 | Returned marks a future return as invalid | The Returned frame shows `Returned … (invalid)`. |
 | the Invalid status is red | ANSI red wraps the Invalid token on Linux. |
 | the latest recorded date is purple in Admin mode | ANSI magenta wraps the floor date in the register and Returned status. |
@@ -292,17 +294,17 @@ the same layout is asserted deterministically by the frame checks above.
 
 ## Results
 
-All 121 checks passed:
+All 123 checks passed:
 
 ~~~
 $ make test
-121 passed, 0 failed
+123 passed, 0 failed
 ~~~
 
 The build is warning-free under `-std=c++17 -pedantic-errors -I. -O2 -Wall -Wextra
 -Wpedantic` (with `-pthread` added for the TUI translation unit and the final link) on
 Ubuntu 24.04.1 with g++ 13.3.0. The vendored header is addressed by its
-repository-relative path, so no extra include flag is needed. The 65 domain, fifty-two
-TUI and four lock checks also reported `121 passed, 0 failed` on Windows/MinGW g++ 15.2.0,
+repository-relative path, so no extra include flag is needed. The 67 domain, fifty-two
+TUI and four lock checks also reported `123 passed, 0 failed` on Windows/MinGW g++ 15.2.0,
 where only the third-party translation unit relaxes `-pedantic-errors` to work around the
 vendored header's `NOMINMAX` redefinition.
