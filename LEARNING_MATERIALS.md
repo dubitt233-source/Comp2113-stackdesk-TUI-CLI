@@ -566,3 +566,6 @@ The delete flows reuse the modal forms: a one-field searchable picker resolves t
 
 The queue under a book detail is a Menu too, with a custom row transform that keeps the #, User and Status columns aligned with the static header. The page-level CatchEvent maps Right from the book list into the queue, Down past the last queue row into the action bar, Up back to the queue and Left back to the list, so the right-hand detail is part of the keyboard focus graph rather than a read-only panel.
 
+
+Date validity is a domain rule, not a display trick: latestActivityDate turns every loan issue/return and ready offer into an activity floor for dvanceDay, while loanIsInvalid checks issued > today, due < issued, returned < issued and returned > today. Invalid rows are red in both the register and the Users history, Return/Renew refuse them, and emoveInvalidLoans deletes them by log index while offering freed copies to the queue.
+

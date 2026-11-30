@@ -1,9 +1,9 @@
 # StackDesk System Testing Report
 
-The terminal desk passed **104 of 104** automated checks on Linux with GCC 13 and the
-`-std=c++17 -pedantic-errors` flags. The 53 domain checks cover borrowing, returns,
+The terminal desk passed **120 of 120** automated checks on Linux with GCC 13 and the
+`-std=c++17 -pedantic-errors` flags. The 65 domain checks cover borrowing, returns,
 same-day return ordering, limits and reservations;
-forty-seven headless TUI checks cover the overview dashboard and the circulation register,
+fifty-one headless TUI checks cover the overview dashboard and the circulation register,
 and four lock-lifecycle checks cover the database lock. The test
 suite is itself a
 C++ program (`tests/run_tests.cpp`) linked against the same library objects as the
@@ -14,7 +14,7 @@ make test
 ~~~
 
 The counts were confirmed on Ubuntu 24.04.1 (WSL2) with g++ 13.3.0 and re-run on
-Windows/MinGW with g++ 15.2.0; both builds reported `104 passed, 0 failed`.
+Windows/MinGW with g++ 15.2.0; both builds reported `120 passed, 0 failed`.
 
 ## Test strategy
 
@@ -106,6 +106,17 @@ is wrong.
 | delete loan removes the record and frees the copy | Removing an open loan record restores availability. |
 | deleting an open loan offers the waiting reader | The freed copy is offered to the next queue entry. |
 | delete a closed loan record permanently | A returned-loan row can be removed from the log. |
+| the borrow date becomes the earliest allowed desk date | The activity floor is the loan issue date. |
+| cannot move the desk date before recorded activity | Moving before the floor is refused. |
+| the desk can move forward and return to the floor | Forward travel and rewinding to the floor both work. |
+| cannot return a loan dated in the future | Returning a future-dated loan is refused. |
+| cannot renew a loan dated in the future | Renewing a future-dated loan is refused. |
+| a loan issued in the future is invalid | `issued > today` is invalid. |
+| a due date before the issue date is invalid | `due < issued` is invalid. |
+| a return before the issue date is invalid | `returned < issued` is invalid. |
+| a return recorded in the future is invalid | `returned > today` is invalid. |
+| a late but chronological return is valid | A late return after the due date stays valid. |
+| Remove Invalid removes the invalid loan and frees the copy | Bulk removal drops the record and restores stock. |
 | student capped at three titles | The fourth simultaneous borrow is refused. |
 
 ### Renewal
@@ -160,7 +171,7 @@ A missing primary with a backup present is refused instead of starting empty.
 
 ### TUI frame checks (headless, part of `make test`)
 
-These forty-seven checks render `App::renderTuiFrame(width, 34, section, filter)` from a
+These fifty-one checks render `App::renderTuiFrame(width, 34, section, filter)` from a
 seeded temporary database. Nothing is displayed and no key is pressed.
 
 | Check | Expected behaviour |
@@ -180,6 +191,10 @@ seeded temporary database. Nothing is displayed and no key is pressed.
 | TUI users page has a Delete user button | Admin rendering shows the `Delete user` button. |
 | Users action bar puts Add user before Edit user | `Add user` appears before `Edit user` in the rendered bar. |
 | TUI circulation has a Delete record button | Admin rendering shows the `Delete record` button. |
+| Circulation marks a future loan as Invalid | The Active frame shows `Invalid (due to set date)`. |
+| Circulation has a Remove Invalid button | Admin rendering shows `Remove Invalid`. |
+| Returned marks a future return as invalid | The Returned frame shows `Returned … (invalid)`. |
+| the Invalid status is red | ANSI red wraps the Invalid token on Linux. |
 | TUI frame has the section menu | The frame contains `Reservations`, proving the sidebar is drawn. |
 | TUI reservations frame has the search box | The reservations frame contains the `search title, author, id or topic` placeholder. |
 | TUI reservations search row shows the Shift+Up hint | The reservations search row contains `(Shift + Up)`. |
@@ -276,17 +291,17 @@ the same layout is asserted deterministically by the frame checks above.
 
 ## Results
 
-All 104 checks passed:
+All 120 checks passed:
 
 ~~~
 $ make test
-104 passed, 0 failed
+120 passed, 0 failed
 ~~~
 
 The build is warning-free under `-std=c++17 -pedantic-errors -I. -O2 -Wall -Wextra
 -Wpedantic` (with `-pthread` added for the TUI translation unit and the final link) on
 Ubuntu 24.04.1 with g++ 13.3.0. The vendored header is addressed by its
-repository-relative path, so no extra include flag is needed. The 53 domain, forty-seven
-TUI and four lock checks also reported `104 passed, 0 failed` on Windows/MinGW g++ 15.2.0,
+repository-relative path, so no extra include flag is needed. The 65 domain, fifty-one
+TUI and four lock checks also reported `120 passed, 0 failed` on Windows/MinGW g++ 15.2.0,
 where only the third-party translation unit relaxes `-pedantic-errors` to work around the
 vendored header's `NOMINMAX` redefinition.

@@ -15,9 +15,33 @@ void offerCopies(Book& b, int onLoan, Date offerDay) {
     }
 }
 
+bool latestActivityDate(const State& s, Date& latest) {
+    bool has = false;
+    const auto touch = [&](const Date& date) {
+        if (!has || latest < date) {
+            latest = date;
+            has = true;
+        }
+    };
+    for (const Loan& loan : s.loans) {
+        touch(loan.issued);
+        if (loan.closed) touch(loan.returned);
+    }
+    for (const auto& item : s.books)
+        for (const Hold& hold : item.second.holds)
+            if (hold.ready) touch(hold.offered);
+    return has;
+}
+
 int advanceDay(State& s, Date target) {
-    // Moving backward is allowed so staff can preview another date; it only
-    // changes the current day without recomputing history.
+    // Moving backward is allowed only as far as the latest recorded activity:
+    // a borrow, renewal, return or ready pickup offer must not end up in the
+    // future. A desk with no recorded activity may move freely.
+    Date floor;
+    if (latestActivityDate(s, floor) && target < floor && !(target == s.day))
+        throw std::runtime_error("cannot move the desk date before " +
+                                 floor.str() + " (latest recorded activity)");
+    // Moving backward just changes the current day without recomputing history.
     if (target < s.day) { s.day = target; return 0; }
     std::map<std::string,int> active;
     for (const Loan& l : s.loans) if (!l.closed) ++active[l.book];

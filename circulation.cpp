@@ -60,6 +60,8 @@ void returnBook(State& s, const std::string& bookId, const std::string& userId) 
         return !l.closed && l.book == b.id && l.user == userId;
     });
     require(current != s.loans.end(), "no open loan for this book and user");
+    require(!(s.day < current->issued),
+            "loan is dated after the desk date; move the date forward or remove the invalid record");
     current->closed = true;
     current->returned = s.day;
     // Move the closed loan to the end so return order stays in the snapshot.
@@ -77,6 +79,8 @@ void renewLoan(State& s, const Policies& rules, const std::string& bookId,
         return !l.closed && l.book == b.id && l.user == userId;
     });
     require(current != s.loans.end(), "no open loan for this book and user");
+    require(!(s.day < current->issued),
+            "loan is dated after the desk date; move the date forward or remove the invalid record");
     require(!hasOverdue(s, userId), "return overdue loans first");
     require(b.holds.empty(), "another user has reserved this title");
     const LoanPolicy& p = rules.get(current->tier);
@@ -143,5 +147,37 @@ void deleteLoan(State& s, std::size_t index) {
         if (it != s.books.end())
             offerCopies(it->second, activeCopies(s, removed.book), s.day);
     }
+}
+
+bool loanIsInvalid(const Loan& loan, Date today) {
+    if (today < loan.issued) return true;              // borrow/renew in the future
+    if (loan.due < loan.issued) return true;           // due before it was issued
+    if (!loan.closed) return false;
+    if (loan.returned < loan.issued) return true;      // returned before it was issued
+    return today < loan.returned;                      // return recorded in the future
+}
+
+bool loanIsInvalid(const LoanRow& row, Date today) {
+    if (today < row.issued) return true;
+    if (row.due < row.issued) return true;
+    if (!row.closed) return false;
+    if (row.returned < row.issued) return true;
+    return today < row.returned;
+}
+
+int removeInvalidLoans(State& s) {
+    int removed = 0;
+    for (std::size_t i = s.loans.size(); i-- > 0;) {
+        if (!loanIsInvalid(s.loans[i], s.day)) continue;
+        const Loan gone = s.loans[i];
+        s.loans.erase(s.loans.begin() + static_cast<std::ptrdiff_t>(i));
+        ++removed;
+        if (!gone.closed) {
+            const auto it = s.books.find(gone.book);
+            if (it != s.books.end())
+                offerCopies(it->second, activeCopies(s, gone.book), s.day);
+        }
+    }
+    return removed;
 }
 }

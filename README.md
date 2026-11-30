@@ -152,7 +152,7 @@ a terminal, and the Makefile supplies the include path and the threading flag.
 | Overview     | Web-UI-style dashboard: four metric cards (catalog titles, available copies, active loans with the overdue note, ready for pickup with the waiting count), catalog at a glance, pickup queue, loan policies, and quick actions (New loan, Add book/user for admin, open Catalog/Circulation). |
 | Catalog      | Searchable book table with copies, copies left, copies on loan and queue length. A detail view shows the brief, topics and the reservation queue, and offers borrow/reserve; admin can add a book, edit one (title, author, brief, topics, copies and its 5-character Book ID) or delete one. Right from the book list enters the queue detail, Up/Down walk the waiting readers and Left returns to the list; Enter on a queue row offers Cancel a reservation. |
 | Users        | Searchable user table with tier and open/overdue counts. Below the reader summary the detail shows one **Loan history** area with three foldable groups under a single shared Book/Borrowed/Due/Rnw/Status header: **Current reservation** first (book id under Book and `queue position N` under Status), then **Currently borrowed**, then **Past loans**. Rows are selectable: Enter on a reservation offers Cancel reservation, on an open loan offers Return book/Renew book, and on a past loan offers Show Record, which switches to the Circulation Returned tab with that record selected. Right/Left move between the user list and this foldable area. Offers borrow/return/renew; the Admin buttons are ordered Add user, Edit user, Delete user. |
-| Circulation  | Loan register showing the book title, reader name, borrowed date, due date and a one-line status such as `5d overdue`, `due in 9d` or `returned 2026-11-20`. A record search box sits at the right of the filter row and narrows the current tab by book or reader id/name. Filter buttons **Active** / **Recent** / **Returned**: Active has foldable *Overdue* and *On loan* groups (overdue first, oldest due date, then on loan due soonest); Recent sorts newest borrow first, with a later same-day checkout on top; Returned sorts newest return first, with a later same-day return on top. Borrow, return, renew, and (admin) set the desk date, hit **Reset Time** to return to today's real date, or permanently **Delete record** the selected loan in any of the three tabs. |
+| Circulation  | Loan register showing the book title, reader name, borrowed date, due date and a one-line status such as `5d overdue`, `due in 9d` or `returned 2026-11-20`. A record search box sits at the right of the filter row and narrows the current tab by book or reader id/name. Filter buttons **Active** / **Recent** / **Returned**: Active has foldable *Overdue* and *On loan* groups (overdue first, oldest due date, then on loan due soonest); Recent sorts newest borrow first, with a later same-day checkout on top; Returned sorts newest return first, with a later same-day return on top. Borrow, return, renew, and (admin) set the desk date, hit **Reset Time** to return to today's real date, **Delete record** the selected loan in any of the three tabs, or **Remove Invalid** to clear every loan whose dates are impossible on the desk date. Invalid loans show `Invalid (due to set date)` in Active/Recent and `Returned … (invalid)` in Returned, in red. |
 | Reservations | Searchable list of titles (title, author, id or topic) with each title's FIFO queue, position and pickup promise; join or cancel a reservation. The queue table lists each reader as Full Name (ID) with the status to its right, Available 0 is red, Available >0 green and Waiting >0 magenta, and Right enters the queue, Up/Down walk the readers and Left returns to the title list; Enter on a queue row offers Cancel a reservation. The "Pick a title to see its FIFO reservation queue." hint sits below the two buttons. |
 | Reports      | Export a CSV report for one user, for all users, or an inventory/queue summary.                                                                                                                                      |
 
@@ -163,7 +163,7 @@ the tables stay readable without colour:
 
 | Colour | Meaning | Examples |
 | --- | --- | --- |
-| Red | Needs attention | `5d overdue`, `late ret …`, 0 available copies, overdue count |
+| Red | Needs attention | `5d overdue`, `late ret …`, `Invalid (due to set date)`, 0 available copies, overdue count |
 | Amber | Due soon | `due today`, `due in 1d`, `due in 2d` (heading and `(Shift + Up)` hints) |
 | Green | Healthy / success | available copies above zero, ready for pickup, saved changes |
 | Cyan | Identity / heading | detail titles and neutral dashboard numbers |
@@ -188,6 +188,16 @@ saves the snapshot and tells the footer the date was reset to real time. No depe
 beyond the C++ standard library is involved, so the repository stays header-only plus the
 vendored FTXUI; the time of day is deliberately not stored, which keeps the text snapshot
 deterministic.
+
+Moving the desk date backward is limited by the **latest recorded activity** — the newest
+loan issue/renewal date, return date or ready pickup-offer date. A desk with no recorded
+activity can move freely, but after borrowing on 2026-12-11 it cannot be moved earlier
+than 2026-12-11, so borrow/renew/return actions cannot end up dated after the desk date.
+`--date` remains a testing override for inspecting older snapshots. Data created before
+this rule (or loaded with `--date`) is labelled automatically: Active/Recent rows show
+`Invalid (due to set date)` and Returned rows show `Returned … (invalid)`, in red; such
+loans cannot be returned or renewed. The Admin **Remove Invalid** button in Circulation
+lists and permanently removes all invalid loan records after a confirmation page.
 
 ## TUI layout and key bindings
 
@@ -222,7 +232,8 @@ Deleting a book or reader is refused while it still has an active loan or reserv
 The Delete book and Delete user buttons first open a one-field search dialog (Book id or
 title / User id or name); choosing a record opens the confirmation page. Deleting a loan
 record from Circulation is an Admin action available in Active, Recent and Returned, and
-always asks for confirmation because it cannot be undone.
+always asks for confirmation because it cannot be undone. **Remove Invalid** is the bulk
+version: its confirmation page lists the invalid records and removes all of them at once.
 
 The dialogs that ask for a book or a reader — Borrow, Return, Renew, Join the waiting
 queue and Cancel a reservation — use live searches instead of plain id boxes, the same

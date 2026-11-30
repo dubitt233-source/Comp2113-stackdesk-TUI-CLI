@@ -172,6 +172,61 @@ void testDeleteLoan() {
     check(closed.loans.empty(), "delete a closed loan record permanently");
 }
 
+void testInvalidLoans() {
+    State s = sample();
+    Policies rules;
+    borrowBook(s, rules, "B1", "S1");
+    Date floor;
+    check(latestActivityDate(s, floor) && floor == s.day,
+          "the borrow date becomes the earliest allowed desk date");
+    expectThrow([&] { advanceDay(s, Date::parse("2025-12-31")); },
+                "cannot move the desk date before recorded activity");
+    advanceDay(s, Date::parse("2026-01-05"));
+    check(s.day.str() == "2026-01-05", "the desk can move forward");
+    advanceDay(s, Date::parse("2026-01-01"));
+    check(s.day.str() == "2026-01-01", "the desk can return to the floor date");
+    State guard = sample();
+    borrowBook(guard, rules, "B1", "S1");
+    guard.day = Date::parse("2025-12-31");
+    expectThrow([&] { returnBook(guard, "B1", "S1"); },
+                "cannot return a loan dated in the future");
+    expectThrow([&] { renewLoan(guard, rules, "B1", "S1"); },
+                "cannot renew a loan dated in the future");
+    const Date today = Date::parse("2026-01-10");
+    check(loanIsInvalid(
+              Loan{"B1", "S1", Tier::Student, today.plus(1), today.plus(15), 0,
+                   false, Date()},
+              today),
+          "a loan issued in the future is invalid");
+    check(loanIsInvalid(
+              Loan{"B1", "S1", Tier::Student, today, today.plus(-1), 0, false,
+                   Date()},
+              today),
+          "a due date before the issue date is invalid");
+    check(loanIsInvalid(
+              Loan{"B1", "S1", Tier::Student, today, today.plus(14), 0, true,
+                   today.plus(-1)},
+              today),
+          "a return before the issue date is invalid");
+    check(loanIsInvalid(
+              Loan{"B1", "S1", Tier::Student, today.plus(-5), today.plus(9), 0,
+                   true, today.plus(1)},
+              today),
+          "a return recorded in the future is invalid");
+    check(!loanIsInvalid(
+              Loan{"B1", "S1", Tier::Student, today.plus(-20), today.plus(-6),
+                   0, true, today},
+              today),
+          "a late but chronological return is valid");
+    State removed = sample();
+    borrowBook(removed, rules, "B1", "S1");
+    removed.day = Date::parse("2025-12-31");
+    const int count = removeInvalidLoans(removed);
+    check(count == 1 && removed.loans.empty() &&
+              bookRow(removed, removed.books.at("B1")).available == 1,
+          "Remove Invalid removes the invalid loan and frees the copy");
+}
+
 void testLoanLimit() {
     State s = sample();
     Policies rules;
@@ -513,6 +568,46 @@ void testTuiQueueDetail(const fs::path& folder) {
           "Reservations tints Available red and Waiting magenta");
 }
 
+void testTuiInvalidLoans(const fs::path& folder) {
+    const fs::path db = folder / "invalid-loans.db";
+    {
+        State s;
+        s.day = Date::parse("2026-01-01");
+        addBook(s, "BK100", "Future Book", "Writer", "", 1);
+        addBook(s, "BK200", "Future Return", "Writer", "", 1);
+        addUser(s, "S01", "Reader One", "one@example.invalid", Tier::Student);
+        addUser(s, "S02", "Reader Two", "two@example.invalid", Tier::Student);
+        s.loans.push_back(Loan{"BK100", "S01", Tier::Student,
+                               Date::parse("2026-01-05"),
+                               Date::parse("2026-01-19"), 0, false, Date()});
+        s.loans.push_back(Loan{"BK200", "S02", Tier::Student,
+                               Date::parse("2025-12-20"),
+                               Date::parse("2026-01-03"), 0, true,
+                               Date::parse("2026-01-05")});
+        Storage storage(db.string());
+        storage.save(s);
+    }
+    App::Options options;
+    options.database = db.string();
+    options.hasDate = true;
+    options.day = Date::parse("2026-01-01");
+    App app(options);
+    const std::string active = app.renderTuiFrame(170, 40, 3);
+    check(active.find("Invalid (due to set date)") != std::string::npos,
+          "Circulation marks a future loan as Invalid");
+    check(active.find("Remove Invalid") != std::string::npos,
+          "Circulation has a Remove Invalid button");
+    const std::string returned = app.renderTuiFrame(170, 40, 3, 2);
+    check(returned.find("Returned 2026-01-05 (invalid)") != std::string::npos,
+          "Returned marks a future return as invalid");
+    const bool ansiColour = active.find("\x1b[33m") != std::string::npos;
+    const std::size_t label = active.find("Invalid (due to set date)");
+    const bool red = label != std::string::npos &&
+                     active.rfind("\x1b[31m", label) != std::string::npos &&
+                     label - active.rfind("\x1b[31m", label) < 40;
+    check(!ansiColour || red, "the Invalid status is red");
+}
+
 int main() {
     fs::path folder = fs::temp_directory_path() / "stackdesk-tests";
     std::error_code ignored;
@@ -528,6 +623,7 @@ int main() {
     testSameDayReturnOrder();
     testAdminEdits();
     testDeleteLoan();
+    testInvalidLoans();
     testLoanLimit();
     testRenewal();
     testOverdue();
@@ -541,6 +637,7 @@ int main() {
     testTuiEmptyCirculation(folder);
     testTuiUserHistory(folder);
     testTuiQueueDetail(folder);
+    testTuiInvalidLoans(folder);
 
     fs::remove_all(folder, ignored);
     std::cout << "--------------------\n" << passed << " passed, " << failed << " failed\n";

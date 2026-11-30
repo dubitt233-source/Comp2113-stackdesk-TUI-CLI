@@ -40,7 +40,7 @@ constexpr int kPickerRows = 5;
 // this fits the panel on an 80-column terminal and expands with the window.
 constexpr int kLoanBookWidth = 20;
 constexpr int kLoanReaderWidth = 11;
-constexpr int kLoanStatusWidth = 19;
+constexpr int kLoanStatusWidth = 30;
 
 // A field that is a live search instead of plain text: the value is the id, and
 // the label list under the field is rebuilt from the current search text.
@@ -415,9 +415,20 @@ std::string readerNameOf(const Ui& ui, const std::string& id) {
     return found == ui.state.users.end() ? id : found->second.name;
 }
 
+// A loan is invalid when one of its stored dates is impossible on the desk
+// date, e.g. it was borrowed or renewed after the date the desk moved back to.
+bool loanRecordInvalid(const Ui& ui, const LoanRow& row) {
+    return loanIsInvalid(row, ui.state.day);
+}
+
 // One-line status, close to the wording of the Web UI: "5d overdue",
 // "due today", "due in 9d", "returned 2026-11-20" or "late ret 2026-11-20".
 std::string loanStatusText(const Ui& ui, const LoanRow& row) {
+    if (loanRecordInvalid(ui, row)) {
+        if (row.closed)
+            return "returned " + row.returned.str() + " (invalid)";
+        return "Invalid (due to set date)";
+    }
     if (row.closed) {
         if (row.due < row.returned) return "late ret " + row.returned.str();
         return "returned " + row.returned.str();
@@ -448,7 +459,10 @@ Element styledLoanStatus(const Ui& ui, const LoanRow& row, int width) {
         label[0] = static_cast<char>(label[0] - 'a' + 'A');
     Element status = text(tui::padRight(
         shortText(label, static_cast<std::size_t>(width)), width));
-    if (loanIsLate(row)) {
+    if (loanRecordInvalid(ui, row)) {
+        status |= color(Color::Red);
+        status |= bold;
+    } else if (loanIsLate(row)) {
         status |= color(Color::Red);
         status |= bold;
     } else if (loanIsDueSoon(ui, row)) {
@@ -1103,6 +1117,40 @@ void openDeleteLoanConfirm(Ui& ui, int seq) {
     });
 }
 
+void openRemoveInvalidConfirm(Ui& ui) {
+    Ui* u = &ui;
+    std::vector<std::string> lines;
+    int count = 0;
+    for (const Loan& loan : ui.state.loans) {
+        if (!loanIsInvalid(loan, ui.state.day)) continue;
+        ++count;
+        if (count > 5) continue;
+        lines.push_back("Book      " + bookTitleOf(ui, loan.book) + " (" + loan.book + ")");
+        lines.push_back("Reader    " + readerNameOf(ui, loan.user) + " (" + loan.user +
+                        ")   " + (loan.closed ? "returned " + loan.returned.str()
+                                             : "borrowed " + loan.issued.str()));
+    }
+    if (count == 0) {
+        setStatus(ui, "No invalid loan records.", false);
+        return;
+    }
+    if (count > 5)
+        lines.push_back("... and " + std::to_string(count - 5) + " more invalid record(s)");
+    lines.insert(lines.begin(), "Invalid records: " + std::to_string(count));
+    lines.push_back("This permanently removes these loan records.");
+    askConfirm(*u, "Confirm removal", std::move(lines), [u] {
+        try {
+            const int removed = removeInvalidLoans(u->state);
+            afterChange(*u, "Removed " + std::to_string(removed) +
+                                " invalid loan record(s)");
+            closeConfirm(*u);
+        } catch (const std::exception& error) {
+            closeConfirm(*u);
+            setStatus(*u, error.what(), true);
+        }
+    });
+}
+
 void openLoanAction(Ui& ui, const LoanRow* loan) {
     if (loan == nullptr) return;
     Ui* u = &ui;
@@ -1110,13 +1158,17 @@ void openLoanAction(Ui& ui, const LoanRow* loan) {
     const std::string user = loan->user;
     const int seq = loan->seq;
     std::vector<std::pair<std::string, std::function<void()>>> actions;
-    if (!loan->closed) {
+    const bool invalid = loanRecordInvalid(ui, *loan);
+    if (!loan->closed && !invalid) {
         actions.push_back({"Return", [u, book, user] { openReturnForm(*u, book, user); }});
         actions.push_back({"Renew", [u, book, user] { openRenewForm(*u, book, user); }});
     }
     if (ui.role == Role::Admin)
         actions.push_back({"Delete record", [u, seq] { openDeleteLoanConfirm(*u, seq); }});
-    if (actions.empty()) return;
+    if (actions.empty()) {
+        setStatus(ui, "This loan record is invalid; remove it from Circulation.", true);
+        return;
+    }
     openRecordAction(ui, bookTitleOf(ui, book),
                      {readerNameOf(ui, user) + " (" + tierName(loan->tier) + ")",
                       "borrowed " + loan->issued.str() + "   due " + loan->due.str() +
@@ -1466,8 +1518,14 @@ void openDeleteUserForm(Ui& ui) {
 
 void openDateForm(Ui& ui) {
     Ui* u = &ui;
+    std::string note = "Moving the date forward expires pickup offers.";
+    Date floor;
+    if (latestActivityDate(ui.state, floor))
+        note += " Earliest allowed: " + floor.str() + " (latest recorded activity).";
+    else
+        note += " No recorded activity yet, so any date is allowed.";
     openForm(ui, "Set the desk date", {"New desk date (YYYY-MM-DD)"}, {ui.state.day.str()},
-             "Moving the date expires pickup offers; the date can never move backwards.",
+             note,
              [u] {
                  try {
                      const Date target = Date::parse(trimText(u->formValues[0]));
@@ -1846,7 +1904,7 @@ Element userLoanRowElement(const Ui& ui, const LoanRow& loan,
         text(tui::padRight(shortText(loan.issued.str(), 11), 11)),
         text(tui::padRight(shortText(loan.due.str(), 11), 11)),
         text(tui::padRight(shortText(std::to_string(loan.renewals), 4), 4)),
-        styledLoanStatus(ui, loan, 19),
+        styledLoanStatus(ui, loan, 30),
     });
     if (state.focused) line |= inverted;
     return line;
@@ -1904,7 +1962,7 @@ Element userDetail(const Ui& ui, const UserRow* user) {
     body.push_back(text("Loan history") | bold);
     const std::vector<Column> columns{{"Book", 8, false}, {"Borrowed", 11, false},
                                       {"Due", 11, false}, {"Rnw", 4, true},
-                                      {"Status", 19, false}};
+                                      {"Status", 30, false}};
     body.push_back(tableRow(columns, {"Book", "Borrowed", "Due", "Rnw", "Status"}) | bold);
     body.push_back(separator());
     const auto group = [&body](const Component& header, bool open,
@@ -2345,6 +2403,10 @@ Component buildUsers(Ui& ui) {
             u->userOpenHistorySelected, 0,
             static_cast<int>(u->userOpenHistoryRows.size()) - 1));
         const LoanRow& loan = u->userOpenHistoryRows[index];
+        if (loanRecordInvalid(*u, loan)) {
+            setStatus(*u, "This loan record is invalid; remove it in Circulation.", true);
+            return;
+        }
         openRecordAction(*u, bookTitleOf(*u, loan.book),
                          {"Reader    " + readerNameOf(*u, loan.user),
                           "Borrowed  " + loan.issued.str(),
@@ -2550,11 +2612,19 @@ Component buildCirculation(Ui& ui) {
     auto giveBackButton = Button("Return", [u] {
         refreshLoans(*u);
         const LoanRow* loan = selectedLoan(*u);
+        if (loan && loanRecordInvalid(*u, *loan)) {
+            setStatus(*u, "This loan record is invalid; remove it or adjust the date.", true);
+            return;
+        }
         openReturnForm(*u, loan ? loan->book : "", loan ? loan->user : "");
     }, boxButton());
     auto renewButton = Button("Renew", [u] {
         refreshLoans(*u);
         const LoanRow* loan = selectedLoan(*u);
+        if (loan && loanRecordInvalid(*u, *loan)) {
+            setStatus(*u, "This loan record is invalid; remove it or adjust the date.", true);
+            return;
+        }
         openRenewForm(*u, loan ? loan->book : "", loan ? loan->user : "");
     }, boxButton());
     // Return and Renew only make sense while a loan is open, so the Returned
@@ -2574,11 +2644,16 @@ Component buildCirculation(Ui& ui) {
         if (const LoanRow* row = selectedLoan(*u))
             openDeleteLoanConfirm(*u, row->seq);
     }, boxButton());
+    auto removeInvalidButton = Button("Remove Invalid", [u] {
+        refreshLoans(*u);
+        openRemoveInvalidConfirm(*u);
+    }, boxButton());
     auto setDate = Maybe(setDateButton, admin);
     auto resetTime = Maybe(resetTimeButton, admin);
     auto deleteRecord = Maybe(deleteRecordButton, admin);
+    auto removeInvalid = Maybe(removeInvalidButton, admin);
     auto actions = Container::Horizontal({borrow, giveBack, renew, setDate,
-                                          resetTime, deleteRecord});
+                                          resetTime, deleteRecord, removeInvalid});
     ui.pageActionStarts[3] = borrow;
 
     // Group titles of the Active view are foldable buttons, like the collapsible
@@ -2721,7 +2796,7 @@ Component buildCirculation(Ui& ui) {
         focus,
         [u, activeTab, recentTab, returnedTab, borrow, giveBackButton,
          renewButton, setDateButton, resetTimeButton, deleteRecordButton,
-         firstRecord, lastRecord](Event event) {
+         removeInvalidButton, firstRecord, lastRecord](Event event) {
             const auto focusSearch = [u] {
                 u->recordSearchCursor =
                     static_cast<int>(u->circulationSearch.size());
@@ -2751,6 +2826,7 @@ Component buildCirculation(Ui& ui) {
                     stops.push_back(setDateButton);
                     stops.push_back(resetTimeButton);
                     stops.push_back(deleteRecordButton);
+                    stops.push_back(removeInvalidButton);
                 }
                 int current = -1;
                 for (std::size_t i = 0; i < stops.size(); ++i) {
@@ -2786,7 +2862,8 @@ Component buildCirculation(Ui& ui) {
             const bool onActions = borrow->Focused() || giveBackButton->Focused() ||
                                    renewButton->Focused() || setDateButton->Focused() ||
                                    resetTimeButton->Focused() ||
-                                   deleteRecordButton->Focused();
+                                   deleteRecordButton->Focused() ||
+                                   removeInvalidButton->Focused();
             if (event == Event::ArrowDown && onTabs) {
                 if (Component target = firstRecord()) target->TakeFocus();
                 else borrow->TakeFocus();
@@ -2799,7 +2876,10 @@ Component buildCirculation(Ui& ui) {
             }
             return false;
         });
-    return Renderer(navigation, [u, actions, activeTab, recentTab, returnedTab] {
+    return Renderer(navigation, [u, actions, activeTab, recentTab, returnedTab,
+                                 borrow, giveBackButton, renewButton, setDateButton,
+                                 resetTimeButton, deleteRecordButton,
+                                 removeInvalidButton] {
         refreshLoans(*u);
         const bool searching = !trimText(u->circulationSearch).empty();
         // Remember which Active group the keyboard was last in, so the Return
@@ -2875,7 +2955,25 @@ Component buildCirculation(Ui& ui) {
         }
         body.push_back(vbox(std::move(table)) | border | flex);
         body.push_back(separator());
-        body.push_back(actionBar(actions));
+        Elements buttonRow;
+        const auto addButton = [&buttonRow](Component button) {
+            if (!buttonRow.empty()) buttonRow.push_back(text("  "));
+            buttonRow.push_back(button->Render());
+        };
+        addButton(borrow);
+        if (u->loanFilter != LoanFilter::Returned) {
+            addButton(giveBackButton);
+            addButton(renewButton);
+        }
+        if (u->role == Role::Admin) {
+            addButton(setDateButton);
+            addButton(resetTimeButton);
+            addButton(deleteRecordButton);
+            addButton(removeInvalidButton);
+        }
+        body.push_back(hflow(std::move(buttonRow)));
+        body.push_back(hbox({filler(),
+                             text(" (Shift + Down)") | color(Color::Yellow)}));
         body.push_back(text(orderNote) | dim);
         body.push_back(text("←/→: filter/action buttons (← from Active returns to the menu)    ↑/↓: records    Tab: buttons/search") | dim);
         return vbox(std::move(body)) | flex;

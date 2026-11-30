@@ -291,15 +291,22 @@ bool App::circulation() {
         else if (choice == "3") renewAction();
         else if (isAdmin() && choice == "4") setDateAction();
         else if (isAdmin() && choice == "5") {
-            const Date realToday = Date::today();
-            const int expired = advanceDay(state_, realToday);
-            storage_.save(state_);
-            std::string message =
-                "Desk date reset to real time (" + realToday.str() + ")";
-            if (expired > 0)
-                message += " (" + std::to_string(expired) +
-                           " pickup offer(s) expired)";
-            std::cout << tui::paint(message, tui::green) << '\n';
+            try {
+                const Date realToday = Date::today();
+                const int expired = advanceDay(state_, realToday);
+                storage_.save(state_);
+                std::string message =
+                    "Desk date reset to real time (" + realToday.str() + ")";
+                if (expired > 0)
+                    message += " (" + std::to_string(expired) +
+                               " pickup offer(s) expired)";
+                std::cout << tui::paint(message, tui::green) << '\n';
+            } catch (const std::exception& error) {
+                std::cout << tui::paint(std::string("Cannot reset date: ") +
+                                            error.what(),
+                                        tui::red)
+                          << '\n';
+            }
         }
     }
 }

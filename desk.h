@@ -76,6 +76,14 @@ void cancelHold(State& s, const std::string& bookId, const std::string& userId);
 std::vector<HoldRow> queueOf(const State& s, const std::string& bookId);
 // Frees copies whose pickup window expired, then re-offers the queue.
 int advanceDay(State& s, Date target);
+// Latest date recorded by a loan, return or ready pickup offer. Used to stop
+// the desk date moving before recorded activity.
+bool latestActivityDate(const State& s, Date& latest);
+// A loan is invalid when one of its dates is impossible on the desk date.
+bool loanIsInvalid(const Loan& loan, Date today);
+bool loanIsInvalid(const LoanRow& row, Date today);
+// Remove every invalid loan log entry, offering freed copies to the queue.
+int removeInvalidLoans(State& s);
 void offerCopies(Book& b, int onLoan, Date offerDay);
 
 // Reports (CSV text).
