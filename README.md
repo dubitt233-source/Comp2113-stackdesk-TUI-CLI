@@ -243,6 +243,8 @@ confirmation dialog that names the selected report, explains that the CSV is wri
 the file name shown and that an existing file is refused, and lets that name be edited before
 `Submit` writes the file.
 
+Every page except Reports also has a **Refresh** button at the end of its action bar. Refresh re-offers every free copy to the head of that title's waiting queue, saves the snapshot when a waiting reader becomes ready, then redraws all pages and shows either `Refreshed · no changes` or `Refreshed · offered N reservation(s)`. It does not change the desk date or expire pickup offers.
+
 The dialogs that ask for a book or a reader — Borrow, Return, Renew, Join the waiting
 queue and Cancel a reservation — use live searches instead of plain id boxes, the same
 idea as the search bar on the Catalog screen. Typing part of an id, title, name or tier

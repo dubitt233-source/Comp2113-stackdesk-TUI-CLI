@@ -1,5 +1,6 @@
 #include "desk.h"
 #include <algorithm>
+#include <map>
 namespace desk {
 void offerCopies(Book& b, int onLoan, Date offerDay) {
     // Each free copy promotes the earliest waiting user. An offer is valid for
@@ -13,6 +14,20 @@ void offerCopies(Book& b, int onLoan, Date offerDay) {
         h.ready = true;
         --free;
     }
+}
+
+int reconcileReservations(State& s) {
+    std::map<std::string, int> active;
+    for (const Loan& l : s.loans)
+        if (!l.closed) ++active[l.book];
+    int offered = 0;
+    for (auto& item : s.books) {
+        Book& b = item.second;
+        const int before = readyCount(b);
+        offerCopies(b, active[b.id], s.day);
+        offered += readyCount(b) - before;
+    }
+    return offered;
 }
 
 bool latestActivityDate(const State& s, Date& latest) {

@@ -1072,6 +1072,25 @@ void afterChange(Ui& ui, const std::string& message) {
     closeForm(ui);
 }
 
+// Re-offers any free copies, then rebuilds every page. Unlike a plain redraw,
+// this repairs queues whose ready flags are stale (for example after an
+// imported snapshot or an older record edit).
+void refreshPage(Ui& ui) {
+    try {
+        const int offered = reconcileReservations(ui.state);
+        if (offered > 0) ui.storage.save(ui.state);
+        refreshAll(ui);
+        if (offered > 0)
+            setStatus(ui, "Refreshed · offered " +
+                              counted(offered, "reservation", "reservations"),
+                      false);
+        else
+            setStatus(ui, "Refreshed · no changes", false);
+    } catch (const std::exception& error) {
+        setStatus(ui, error.what(), true);
+    }
+}
+
 // The sidebar omits Reports for User mode and maps the remaining rows back to
 // the fixed section numbers used by the content tab.
 void refreshSidebar(Ui& ui) {
@@ -2395,7 +2414,7 @@ Element overviewPolicies(const Ui& ui) {
 // Bottom action bar with the Shift+Down hint pushed to the bottom-right corner.
 Element actionBar(const Component& actions) {
     return hbox({actions->Render(), filler(),
-                 text(" (Shift + Down)") | color(Color::Yellow)});
+                 text("(Shift+Down)") | color(Color::Yellow)});
 }
 
 Element overviewBody(Ui& ui, const Component& actions) {
@@ -2462,8 +2481,9 @@ Component buildOverview(Ui& ui) {
                               boxButton());
     auto openCirculation = Button("Open circulation", [u] { openCirculationPage(*u); },
                                   boxButton());
+    auto refresh = Button("Refresh", [u] { refreshPage(*u); }, boxButton());
     auto actions = Container::Horizontal({newLoan, addBook, addUser,
-                                          openCatalog, openCirculation});
+                                          openCatalog, openCirculation, refresh});
     ui.pageActionStarts[0] = newLoan;
 
     MenuOption catalogOption = MenuOption::Vertical();
@@ -2635,8 +2655,9 @@ Component buildCatalog(Ui& ui) {
         refreshCatalog(*u);
         openDeleteBookForm(*u);
     }, boxButton()), admin);
+    auto refresh = Button("Refresh", [u] { refreshPage(*u); }, boxButton());
     auto actions = Container::Horizontal({borrow, reserve, addBook, editBook,
-                                          deleteBook});
+                                          deleteBook, refresh});
     ui.pageActionStarts[1] = borrow;
     MenuOption catalogOption = MenuOption::Vertical();
     catalogOption.on_enter = [u] {
@@ -2782,8 +2803,9 @@ Component buildUsers(Ui& ui) {
         refreshUsers(*u);
         openDeleteUserForm(*u);
     }, boxButton()), admin);
+    auto refresh = Button("Refresh", [u] { refreshPage(*u); }, boxButton());
     auto actions = Container::Horizontal({borrowBook, giveBack, renew, add,
-                                          edit, remove});
+                                          edit, remove, refresh});
     ui.pageActionStarts[2] = borrowBook;
     MenuOption userOption = MenuOption::Vertical();
     userOption.on_enter = [u] {
@@ -3078,8 +3100,9 @@ Component buildCirculation(Ui& ui) {
     auto setDate = Maybe(setDateButton, admin);
     auto resetTime = Maybe(resetTimeButton, admin);
     auto deleteRecord = Maybe(deleteRecordButton, admin);
+    auto refresh = Button("Refresh", [u] { refreshPage(*u); }, boxButton());
     auto actions = Container::Horizontal({borrow, giveBack, renew, setDate,
-                                          resetTime, deleteRecord});
+                                          resetTime, deleteRecord, refresh});
     ui.pageActionStarts[3] = borrow;
 
     // Group titles of the Active view are foldable buttons, like the collapsible
@@ -3303,7 +3326,7 @@ Component buildCirculation(Ui& ui) {
         });
     return Renderer(navigation, [u, actions, activeTab, recentTab, returnedTab,
                                  borrow, giveBackButton, renewButton, setDateButton,
-                                 resetTimeButton, deleteRecordButton] {
+                                 resetTimeButton, deleteRecordButton, refresh] {
         refreshLoans(*u);
         const bool searching = !trimText(u->circulationSearch).empty();
         // Remember which Active group the keyboard was last in, so the Return
@@ -3394,6 +3417,7 @@ Component buildCirculation(Ui& ui) {
             addButton(resetTimeButton);
             addButton(deleteRecordButton);
         }
+        addButton(refresh);
         body.push_back(hflow(std::move(buttonRow)));
         body.push_back(hbox({filler(),
                              text(" (Shift + Down)") | color(Color::Yellow)}));
@@ -3418,7 +3442,8 @@ Component buildReservations(Ui& ui) {
         refreshHolds(*u);
         openCancelHoldForm(*u, holdBookId(*u));
     }, boxButton());
-    auto actions = Container::Horizontal({join, cancel});
+    auto refresh = Button("Refresh", [u] { refreshPage(*u); }, boxButton());
+    auto actions = Container::Horizontal({join, cancel, refresh});
     ui.pageActionStarts[4] = join;
     MenuOption holdOption = MenuOption::Vertical();
     holdOption.on_enter = [u] {

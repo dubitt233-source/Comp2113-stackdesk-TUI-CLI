@@ -88,6 +88,9 @@ bool latestActivityDate(const State& s, Date& latest);
 bool loanIsInvalid(const Loan& loan, Date today);
 bool loanIsInvalid(const LoanRow& row, Date today);
 void offerCopies(Book& b, int onLoan, Date offerDay);
+// Re-offers every free copy to the head of that title's waiting queue and
+// returns how many waiting readers were newly marked ready.
+int reconcileReservations(State& s);
 
 // Reports (CSV text).
 std::string userCsv(const State& s, const std::string& userId);

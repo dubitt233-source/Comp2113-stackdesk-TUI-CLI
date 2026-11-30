@@ -1,6 +1,6 @@
 # StackDesk System Testing Report
 
-The terminal desk passed **135 of 135** automated checks on Linux with GCC 13 and the
+The terminal desk passed **139 of 139** automated checks on Linux with GCC 13 and the
 `-std=c++17 -pedantic-errors` flags. The 68 domain checks cover borrowing, returns,
 same-day return ordering, limits and reservations;
 fifty-nine headless TUI checks cover the overview dashboard and the circulation register,
@@ -14,7 +14,7 @@ make test
 ~~~
 
 The counts were confirmed on Ubuntu 24.04.1 (WSL2) with g++ 13.3.0 and re-run on
-Windows/MinGW with g++ 15.2.0; both builds reported `135 passed, 0 failed`.
+Windows/MinGW with g++ 15.2.0; both builds reported `139 passed, 0 failed`.
 
 ## Test strategy
 
@@ -184,6 +184,10 @@ seeded temporary database. Nothing is displayed and no key is pressed.
 | TUI overview frame has the metric cards | The overview frame contains the `Catalog titles` card. |
 | TUI overview frame has the selectable dashboard panels | `Catalog at a glance` and `Pickup queue` are rendered. |
 | TUI overview pickup queue shows its page indicator | The frame prints `Page 1/1 · 1 title`. |
+| Refresh offers a free copy to a stale waiting queue | `reconcileReservations` marks the waiting reader ready and returns the offer count. |
+| Refresh is idempotent when no queue needs an offer | A second reconciliation returns zero. |
+| Every page except Reports has a Refresh button | Overview, Catalog, Users, Circulation and Reservations frames contain `Refresh`. |
+| Reports has no Refresh button | The Reports frame does not contain `Refresh`. |
 | Report default paths follow the tab | Individual reports use `report_<id>.csv`, All users uses `report_all_users.csv`, Inventory uses `report_inventory.csv`; odd reader ids are sanitized. |
 | All-users CSV mirrors the summary tab | The exported CSV has the same user/tier/count columns and row values as the tab. |
 | TUI overview explains the loan policies for newcomers | The tall Overview frame prints the policy explanation paragraph. |
@@ -192,7 +196,7 @@ seeded temporary database. Nothing is displayed and no key is pressed.
 | TUI frame is a full screen | The rendered frame is longer than 1,500 characters, so the layout filled the 110x34 screen. |
 | TUI catalog frame has the search box | The catalog frame contains `Search`. |
 | TUI catalog search row shows the Shift+Up hint | The catalog search row contains `(Shift + Up)`. |
-| TUI catalog action bar shows the Shift+Down hint | The catalog action bar contains `(Shift + Down)`. |
+| TUI catalog action bar shows the Shift+Down hint | The catalog action bar contains `(Shift+Down)`. |
 | TUI catalog has an Add book button | Admin rendering shows the `Add book` button. |
 | TUI catalog has a Delete book button | Admin rendering shows the `Delete book` button. |
 | TUI catalog drops Clear search and Edit topics | Neither `Clear search` nor `Edit topics` appears. |
@@ -306,17 +310,17 @@ the same layout is asserted deterministically by the frame checks above.
 
 ## Results
 
-All 135 checks passed:
+All 139 checks passed:
 
 ~~~
 $ make test
-135 passed, 0 failed
+139 passed, 0 failed
 ~~~
 
 The build is warning-free under `-std=c++17 -pedantic-errors -I. -O2 -Wall -Wextra
 -Wpedantic` (with `-pthread` added for the TUI translation unit and the final link) on
 Ubuntu 24.04.1 with g++ 13.3.0. The vendored header is addressed by its
-repository-relative path, so no extra include flag is needed. The 72 domain, fifty-nine
-TUI and four lock checks also reported `135 passed, 0 failed` on Windows/MinGW g++ 15.2.0,
+repository-relative path, so no extra include flag is needed. The 74 domain, sixty-one
+TUI and four lock checks also reported `139 passed, 0 failed` on Windows/MinGW g++ 15.2.0,
 where only the third-party translation unit relaxes `-pedantic-errors` to work around the
 vendored header's `NOMINMAX` redefinition.

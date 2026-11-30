@@ -332,6 +332,16 @@ void testReservations() {
     returnBook(s, "B1", "F1");
     const std::vector<HoldRow> queue = queueOf(s, "B1");
     check(queue.size() == 1 && queue[0].ready, "returned copy is offered to the queue head");
+    State stale = sample();
+    borrowBook(stale, rules, "B1", "F1");
+    reserve(stale, "B1", "S1");
+    returnBook(stale, "B1", "F1");
+    stale.books.at("B1").holds[0].ready = false;
+    check(reconcileReservations(stale) == 1 &&
+              queueOf(stale, "B1")[0].ready,
+          "refresh offers a free copy to a stale waiting queue");
+    check(reconcileReservations(stale) == 0,
+          "refresh is idempotent when no queue needs an offer");
     // The offer expires after three days and moves to the next waiting user.
     addUser(s, "S2", "Student Two", "s2@example.invalid", Tier::Student);
     reserve(s, "B1", "S2");
@@ -469,7 +479,7 @@ void testTuiFrame(const fs::path& folder) {
     check(catalog.find("Search") != std::string::npos, "TUI catalog frame has the search box");
     check(catalog.find("(Shift + Up)") != std::string::npos,
           "TUI catalog search row shows the Shift+Up hint");
-    check(catalog.find("(Shift + Down)") != std::string::npos,
+    check(catalog.find("(Shift+Down)") != std::string::npos,
           "TUI catalog action bar shows the Shift+Down hint");
     check(catalog.find("Add book") != std::string::npos,
           "TUI catalog has an Add book button");
@@ -507,6 +517,15 @@ void testTuiFrame(const fs::path& folder) {
     check(reports.find("Search") != std::string::npos &&
               reports.find("Taylor Lee") != std::string::npos,
           "Reports Individual tab has the user search and list");
+    bool refreshEverywhere = true;
+    for (int section = 0; section <= 4; ++section)
+        if (app.renderTuiFrame(170, 44, section).find("Refresh") ==
+            std::string::npos)
+            refreshEverywhere = false;
+    check(refreshEverywhere,
+          "every page except Reports has a Refresh button");
+    check(reports.find("Refresh") == std::string::npos,
+          "Reports has no Refresh button");
 }
 
 // The circulation register must show titles, reader names and both dates, and
