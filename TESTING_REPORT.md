@@ -1,9 +1,9 @@
 # StackDesk System Testing Report
 
-The terminal desk passed **120 of 120** automated checks on Linux with GCC 13 and the
+The terminal desk passed **121 of 121** automated checks on Linux with GCC 13 and the
 `-std=c++17 -pedantic-errors` flags. The 65 domain checks cover borrowing, returns,
 same-day return ordering, limits and reservations;
-fifty-one headless TUI checks cover the overview dashboard and the circulation register,
+fifty-two headless TUI checks cover the overview dashboard and the circulation register,
 and four lock-lifecycle checks cover the database lock. The test
 suite is itself a
 C++ program (`tests/run_tests.cpp`) linked against the same library objects as the
@@ -14,7 +14,7 @@ make test
 ~~~
 
 The counts were confirmed on Ubuntu 24.04.1 (WSL2) with g++ 13.3.0 and re-run on
-Windows/MinGW with g++ 15.2.0; both builds reported `120 passed, 0 failed`.
+Windows/MinGW with g++ 15.2.0; both builds reported `121 passed, 0 failed`.
 
 ## Test strategy
 
@@ -171,7 +171,7 @@ A missing primary with a backup present is refused instead of starting empty.
 
 ### TUI frame checks (headless, part of `make test`)
 
-These fifty-one checks render `App::renderTuiFrame(width, 34, section, filter)` from a
+These fifty-two checks render `App::renderTuiFrame(width, 34, section, filter)` from a
 seeded temporary database. Nothing is displayed and no key is pressed.
 
 | Check | Expected behaviour |
@@ -195,6 +195,7 @@ seeded temporary database. Nothing is displayed and no key is pressed.
 | Circulation has a Remove Invalid button | Admin rendering shows `Remove Invalid`. |
 | Returned marks a future return as invalid | The Returned frame shows `Returned … (invalid)`. |
 | the Invalid status is red | ANSI red wraps the Invalid token on Linux. |
+| the latest recorded date is purple in Admin mode | ANSI magenta wraps the floor date in the register and Returned status. |
 | TUI frame has the section menu | The frame contains `Reservations`, proving the sidebar is drawn. |
 | TUI reservations frame has the search box | The reservations frame contains the `search title, author, id or topic` placeholder. |
 | TUI reservations search row shows the Shift+Up hint | The reservations search row contains `(Shift + Up)`. |
@@ -291,17 +292,17 @@ the same layout is asserted deterministically by the frame checks above.
 
 ## Results
 
-All 120 checks passed:
+All 121 checks passed:
 
 ~~~
 $ make test
-120 passed, 0 failed
+121 passed, 0 failed
 ~~~
 
 The build is warning-free under `-std=c++17 -pedantic-errors -I. -O2 -Wall -Wextra
 -Wpedantic` (with `-pthread` added for the TUI translation unit and the final link) on
 Ubuntu 24.04.1 with g++ 13.3.0. The vendored header is addressed by its
-repository-relative path, so no extra include flag is needed. The 65 domain, fifty-one
-TUI and four lock checks also reported `120 passed, 0 failed` on Windows/MinGW g++ 15.2.0,
+repository-relative path, so no extra include flag is needed. The 65 domain, fifty-two
+TUI and four lock checks also reported `121 passed, 0 failed` on Windows/MinGW g++ 15.2.0,
 where only the third-party translation unit relaxes `-pedantic-errors` to work around the
 vendored header's `NOMINMAX` redefinition.

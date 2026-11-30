@@ -569,3 +569,6 @@ The queue under a book detail is a Menu too, with a custom row transform that ke
 
 Date validity is a domain rule, not a display trick: latestActivityDate turns every loan issue/return and ready offer into an activity floor for dvanceDay, while loanIsInvalid checks issued > today, due < issued, returned < issued and returned > today. Invalid rows are red in both the register and the Users history, Return/Renew refuse them, and emoveInvalidLoans deletes them by log index while offering freed copies to the queue.
 
+
+The same activity floor is surfaced in the UI: efreshLoans records it in the Ui, and Admin rows colour the matching Borrowed date (and the returned date inside a Returned status, using segmented text so the rest keeps its invalid/late colour) magenta and bold.
+

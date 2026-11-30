@@ -147,6 +147,8 @@ struct Ui {
     int userPastHistorySelected = 0;
 
     LoanFilter loanFilter = LoanFilter::Active;
+    Date activityFloor;          // latest recorded activity date
+    bool hasActivityFloor = false;
     std::string circulationSearch;
     int recordSearchCursor = 0;  // cursor position inside the record search box
     bool overdueOpen = true;
@@ -457,20 +459,40 @@ Element styledLoanStatus(const Ui& ui, const LoanRow& row, int width) {
     std::string label = loanStatusText(ui, row);
     if (row.closed && !label.empty() && label[0] >= 'a' && label[0] <= 'z')
         label[0] = static_cast<char>(label[0] - 'a' + 'A');
+    const auto applyBase = [&ui, &row](Element element) {
+        if (loanRecordInvalid(ui, row) || loanIsLate(row)) {
+            element |= color(Color::Red);
+            element |= bold;
+        } else if (loanIsDueSoon(ui, row)) {
+            element |= color(Color::Yellow);
+        } else if (row.closed) {
+            element |= dim;
+        }
+        return element;
+    };
+    // In Admin mode the returned date that blocks moving the desk date is
+    // purple, while the rest of the status keeps its normal colour.
+    if (ui.role == Role::Admin && ui.hasActivityFloor && row.closed &&
+        row.returned == ui.activityFloor) {
+        const std::string date = row.returned.str();
+        const std::size_t dateAt = label.find(date);
+        if (dateAt != std::string::npos) {
+            Elements parts;
+            const std::string prefix = label.substr(0, dateAt);
+            const std::string suffix = label.substr(dateAt + date.size());
+            if (!prefix.empty()) parts.push_back(applyBase(text(prefix)));
+            parts.push_back(text(date) | color(Color::Magenta) | bold);
+            if (!suffix.empty()) parts.push_back(applyBase(text(suffix)));
+            const std::size_t used = label.size();
+            if (used < static_cast<std::size_t>(width))
+                parts.push_back(
+                    text(std::string(static_cast<std::size_t>(width) - used, ' ')));
+            return hbox(std::move(parts));
+        }
+    }
     Element status = text(tui::padRight(
         shortText(label, static_cast<std::size_t>(width)), width));
-    if (loanRecordInvalid(ui, row)) {
-        status |= color(Color::Red);
-        status |= bold;
-    } else if (loanIsLate(row)) {
-        status |= color(Color::Red);
-        status |= bold;
-    } else if (loanIsDueSoon(ui, row)) {
-        status |= color(Color::Yellow);
-    } else if (row.closed) {
-        status |= dim;
-    }
-    return status;
+    return applyBase(std::move(status));
 }
 
 
@@ -555,6 +577,18 @@ std::string loanHeaderLine() {
 
 // One coloured register row, used as the Menu entry transform so only the
 // status token is tinted (the rest of the row keeps the normal style).
+// The date that currently blocks moving the desk date earlier is purple in
+// Admin mode, so it stands out in the register.
+Element activityDateText(const Ui& ui, const Date& date) {
+    Element element = text(date.str());
+    if (ui.role == Role::Admin && ui.hasActivityFloor &&
+        date == ui.activityFloor) {
+        element |= color(Color::Magenta);
+        element |= bold;
+    }
+    return element;
+}
+
 Element loanMenuRow(const Ui& ui, const std::vector<LoanRow>& rows,
                     const EntryState& state) {
     if (state.index < 0 || static_cast<std::size_t>(state.index) >= rows.size())
@@ -566,7 +600,7 @@ Element loanMenuRow(const Ui& ui, const std::vector<LoanRow>& rows,
         text("  "),
         text(loanCell(readerNameOf(ui, row.user), kLoanReaderWidth)),
         text("  "),
-        text(row.issued.str()),
+        activityDateText(ui, row.issued),
         text("  "),
         text(row.due.str()),
         text("  "),
@@ -589,6 +623,7 @@ bool loanMatchesSearch(const Ui& ui, const LoanRow& row, const std::string& term
 
 void refreshLoans(Ui& ui) {
     const std::vector<LoanRow> rows = allLoans(ui.state);
+    ui.hasActivityFloor = latestActivityDate(ui.state, ui.activityFloor);
     const std::string term = trimText(ui.circulationSearch);
     ui.overdueRows.clear();
     ui.onLoanRows.clear();

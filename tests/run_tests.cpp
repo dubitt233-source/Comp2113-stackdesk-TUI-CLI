@@ -20,6 +20,22 @@ void check(bool ok, const std::string& what) {
     else { ++failed; std::cout << "FAIL " << what << '\n'; }
 }
 
+// Strip ANSI SGR sequences so assertions can check the text of a styled frame.
+std::string plainText(const std::string& text) {
+    std::string out;
+    for (std::size_t i = 0; i < text.size(); ++i) {
+        if (text[i] == '\x1b' && i + 1 < text.size() && text[i + 1] == '[') {
+            i += 2;
+            while (i < text.size() &&
+                   !((text[i] >= '@' && text[i] <= '~')))
+                ++i;
+            continue;
+        }
+        out += text[i];
+    }
+    return out;
+}
+
 template <class Fn>
 void expectThrow(Fn fn, const std::string& what) {
     try { fn(); ++failed; std::cout << "FAIL " << what << " (no exception)\n"; }
@@ -506,7 +522,7 @@ void testTuiUserHistory(const fs::path& folder) {
     options.database = db.string();
     App app(options);
     const std::string frame = app.renderTuiFrame(170, 40, 2);
-    check(frame.find("Returned 2026-11-20") != std::string::npos,
+    check(plainText(frame).find("Returned 2026-11-20") != std::string::npos,
           "users loan history shows the complete return status");
     check(frame.find("Rnw = renewals taken") != std::string::npos,
           "users loan history explains the Rnw column");
@@ -598,9 +614,14 @@ void testTuiInvalidLoans(const fs::path& folder) {
     check(active.find("Remove Invalid") != std::string::npos,
           "Circulation has a Remove Invalid button");
     const std::string returned = app.renderTuiFrame(170, 40, 3, 2);
-    check(returned.find("Returned 2026-01-05 (invalid)") != std::string::npos,
+    check(plainText(returned).find("Returned 2026-01-05 (invalid)") !=
+              std::string::npos,
           "Returned marks a future return as invalid");
     const bool ansiColour = active.find("\x1b[33m") != std::string::npos;
+    const bool purple = active.find("\x1b[35m") != std::string::npos &&
+                        returned.find("\x1b[35m") != std::string::npos;
+    check(!ansiColour || purple,
+          "the latest recorded date is purple in Admin mode");
     const std::size_t label = active.find("Invalid (due to set date)");
     const bool red = label != std::string::npos &&
                      active.rfind("\x1b[31m", label) != std::string::npos &&
