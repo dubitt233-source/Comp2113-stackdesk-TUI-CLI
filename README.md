@@ -320,6 +320,24 @@ the bottom). The search box can also be reached with `Tab` or `Shift+Up`; typing
 the records of the current tab by book or reader id/name, and clearing it restores the
 list.
 
+## Line-based menu
+
+`./stackdesk --cli` (or running without a terminal, which falls back automatically) opens
+the line-based menu. It shares the same snapshot, domain rules and saved data as the TUI,
+and now covers the same actions:
+
+- **H** opens a Help page; **M** switches role; **R** reconciles waiting queues.
+- Catalog, Users and Reservations show their tables immediately, without an empty search
+  first. Lists show at most 20 rows; type `?term` at an ID prompt to filter the list and
+  Enter to go back.
+- Borrow, Return, Renew, Reserve, Cancel, Edit and Delete actions show the matching book
+  or user table before asking for an ID.
+- Admin also has Reports, Add/Delete book, Add/Delete user, Delete loan record and
+  **Reset demo data**. Reports are Admin-only in both interfaces and the All users CSV is
+  the same summary as the TUI tab.
+- Book IDs use `BK101` and reader IDs use `S01` in both interfaces. Delete and Reset ask
+  for a `y/N` confirmation; ordinary actions execute as soon as the ID is entered.
+
 ## How the code meets the technical requirements
 
 | Requirement                                                    | Implementation                                                                                                                                                                                                                                                                 |

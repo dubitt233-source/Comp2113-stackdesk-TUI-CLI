@@ -14,6 +14,23 @@ void validText(const std::string& value) {
             "text field must contain 1-160 bytes and a non-space character");
     for (unsigned char c : value) require(c >= 32 && c != 127, "control character in text");
 }
+void requireBookIdFormat(const std::string& id) {
+    const auto letter = [](char c) {
+        return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z');
+    };
+    const auto digit = [](char c) { return c >= '0' && c <= '9'; };
+    require(id.size() == 5 && letter(id[0]) && letter(id[1]) &&
+                digit(id[2]) && digit(id[3]) && digit(id[4]),
+            "Book ID must be 2 letters followed by 3 digits (e.g. BK101)");
+}
+void requireUserIdFormat(const std::string& id) {
+    const auto letter = [](char c) {
+        return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z');
+    };
+    const auto digit = [](char c) { return c >= '0' && c <= '9'; };
+    require(id.size() == 3 && letter(id[0]) && digit(id[1]) && digit(id[2]),
+            "User ID must be 1 letter followed by 2 digits (e.g. S01)");
+}
 int number(const std::string& s, int low, int high) {
     require(!s.empty(), "expected a nonnegative integer");
     int result = 0;

@@ -51,6 +51,17 @@ private:
     void addUserAction();
     void editUserAction();
     void setDateAction();
+    void refreshAction();
+    void resetDemoAction();
+    void deleteBookAction();
+    void deleteUserAction();
+    void deleteLoanAction();
+    bool chooseBook(std::string& id);
+    bool chooseUser(std::string& id);
+    void showBookChoices(const std::string& term);
+    void showUserChoices(const std::string& term);
+    bool confirmAction(const std::string& question);
+    void help();
 
     void switchRole();
     void drawHeader(const std::string& title) const;

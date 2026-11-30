@@ -267,3 +267,4 @@ pass and the build stays warning-free under `-Wall -Wextra -Wpedantic` with
 - "Expand the seeded demo to ten books, eight readers, seven open loans, five closed history loans and three reservations, including overdue, due-soon, renewed, late-return and ready-pickup stories."
 - "Make demo data reproducible: the Makefile demo/frame targets delete demo.db, its backup and stale lock before seeding the fixed 2026-11-01 demonstration."
 - "Move the demo fixture into seedDemoData(), add an Admin-only Reset demo data button on Overview with a confirmation page, replace the snapshot at the current desk date, and keep the previous snapshot as the .bak backup."
+- "Bring the line-based menu to feature parity with the TUI: Help page, automatic 20-row book/user pickers with ?term filters, shared ID validation, Admin-only Reports with the summary CSV, Delete book/user/loan, Reset demo data and Refresh, plus y/N confirmations for destructive actions."

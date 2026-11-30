@@ -1516,28 +1516,6 @@ Component buildConfirm(Ui& ui) {
     return view;
 }
 
-// Admin-entered book ids are exactly two letters followed by three digits, so
-// every title has the same shape (BK101, CS200, ...).
-void requireBookIdFormat(const std::string& id) {
-    const auto letter = [](char c) {
-        return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z');
-    };
-    const auto digit = [](char c) { return c >= '0' && c <= '9'; };
-    require(id.size() == 5 &&
-                letter(id[0]) && letter(id[1]) &&
-                digit(id[2]) && digit(id[3]) && digit(id[4]),
-            "Book ID must be 2 letters followed by 3 digits (e.g. BK101)");
-}
-
-void requireUserIdFormat(const std::string& id) {
-    const auto letter = [](char c) {
-        return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z');
-    };
-    const auto digit = [](char c) { return c >= '0' && c <= '9'; };
-    require(id.size() == 3 && letter(id[0]) && digit(id[1]) && digit(id[2]),
-            "User ID must be 1 letter followed by 2 digits (e.g. S01)");
-}
-
 void openAddBookForm(Ui& ui) {
     Ui* u = &ui;
     openForm(ui, "Add a book",

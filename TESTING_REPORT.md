@@ -1,6 +1,6 @@
 # StackDesk System Testing Report
 
-The terminal desk passed **146 of 146** automated checks on Linux with GCC 13 and the
+The terminal desk passed **148 of 148** automated checks on Linux with GCC 13 and the
 `-std=c++17 -pedantic-errors` flags. The 68 domain checks cover borrowing, returns,
 same-day return ordering, limits and reservations;
 fifty-nine headless TUI checks cover the overview dashboard and the circulation register,
@@ -14,7 +14,7 @@ make test
 ~~~
 
 The counts were confirmed on Ubuntu 24.04.1 (WSL2) with g++ 13.3.0 and re-run on
-Windows/MinGW with g++ 15.2.0; both builds reported `146 passed, 0 failed`.
+Windows/MinGW with g++ 15.2.0; both builds reported `148 passed, 0 failed`.
 
 ## Test strategy
 
@@ -184,6 +184,8 @@ seeded temporary database. Nothing is displayed and no key is pressed.
 | TUI overview frame has the metric cards | The overview frame contains the `Catalog titles` card. |
 | TUI overview frame has the selectable dashboard panels | `Catalog at a glance` and `Pickup queue` are rendered. |
 | TUI overview pickup queue shows its page indicator | The frame prints `Page 1/1 · 1 title`. |
+| Shared book id format accepts BK101 and rejects BK10 | `requireBookIdFormat` is used by both interfaces. |
+| Shared user id format accepts S01 and rejects S1 | `requireUserIdFormat` is used by both interfaces. |
 | Demo seed has ten books and eight readers | `seedDemoData` creates the fixed 10/8 demo fixture. |
 | Demo seed has seven open and five closed loans | The fixture has 12 loan records with 7 active. |
 | Demo seed has three reservations with one ready pickup | BK532 has two waiting holds and BK816 has one ready hold. |
@@ -279,7 +281,8 @@ navigation (a linear `Active`→`Recent`→`Returned`→search box→`Borrow`→
 walk, with `Left` reversing out to the section menu, `Left`/`Right` stepping out of the
 search box at its text edges, and `Up`/`Down` stepping into the records); the
 record search box filtering the current tab by book title, book id and reader name; the
-In-app Reset demo data replacing a damaged snapshot and preserving the desk date checked; Admin-only Reports, role switch returning to Overview, All-users summary download, tab-specific default file names,
+CLI Help, automatic 20-row choice lists, Reports Admin-only/download, ID validation,
+delete/reset confirmations and queue Refresh checked; In-app Reset demo data replacing a damaged snapshot and preserving the desk date checked; Admin-only Reports, role switch returning to Overview, All-users summary download, tab-specific default file names,
 Overview dashboard traversal (Catalog at a glance and paged Pickup queue) checked;
 Searchable picker windows cycling five results (Up at the top reveals the hidden tail, Down at the bottom wraps) checked with pty scripts;
 Shift+Up shortcut focusing the search box on each list page; Shift+Left returning to the
@@ -316,17 +319,17 @@ the same layout is asserted deterministically by the frame checks above.
 
 ## Results
 
-All 146 checks passed:
+All 148 checks passed:
 
 ~~~
 $ make test
-146 passed, 0 failed
+148 passed, 0 failed
 ~~~
 
 The build is warning-free under `-std=c++17 -pedantic-errors -I. -O2 -Wall -Wextra
 -Wpedantic` (with `-pthread` added for the TUI translation unit and the final link) on
 Ubuntu 24.04.1 with g++ 13.3.0. The vendored header is addressed by its
-repository-relative path, so no extra include flag is needed. The 79 domain, sixty-three
-TUI and four lock checks also reported `146 passed, 0 failed` on Windows/MinGW g++ 15.2.0,
+repository-relative path, so no extra include flag is needed. The 81 domain, sixty-three
+TUI and four lock checks also reported `148 passed, 0 failed` on Windows/MinGW g++ 15.2.0,
 where only the third-party translation unit relaxes `-pedantic-errors` to work around the
 vendored header's `NOMINMAX` redefinition.

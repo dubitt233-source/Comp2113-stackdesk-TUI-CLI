@@ -437,6 +437,19 @@ void testReports() {
           "report default path sanitizes the reader id");
 }
 
+void testIdFormats() {
+    bool bookOk = true;
+    try { requireBookIdFormat("BK101"); } catch (...) { bookOk = false; }
+    bool badBook = false;
+    try { requireBookIdFormat("BK10"); } catch (...) { badBook = true; }
+    check(bookOk && badBook, "shared book id format accepts BK101 and rejects BK10");
+    bool userOk = true;
+    try { requireUserIdFormat("S01"); } catch (...) { userOk = false; }
+    bool badUser = false;
+    try { requireUserIdFormat("S1"); } catch (...) { badUser = true; }
+    check(userOk && badUser, "shared user id format accepts S01 and rejects S1");
+}
+
 void testDemoSeed() {
     State s;
     s.day = Date::parse("2026-11-01");
@@ -790,6 +803,7 @@ int main() {
     testLocks(folder);
     testReports();
     testDemoSeed();
+    testIdFormats();
     testCsvEscaping();
     testTuiFrame(folder);
     testTuiCirculation(folder);

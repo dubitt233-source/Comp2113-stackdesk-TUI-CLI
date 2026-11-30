@@ -35,6 +35,8 @@ struct State {
 void require(bool condition, const std::string& message);
 void validId(const std::string& id);
 void validText(const std::string& field);
+void requireBookIdFormat(const std::string& id);
+void requireUserIdFormat(const std::string& id);
 int number(const std::string& digits, int low, int high);
 std::string lowerAscii(std::string s);
 // Normalize a comma-separated topic list. An empty list clears the book's topics.
