@@ -154,7 +154,7 @@ a terminal, and the Makefile supplies the include path and the threading flag.
 | Users        | Searchable user table with tier and open/overdue counts. Below the reader summary the detail shows one **Loan history** area with three foldable groups under a single shared Book/Borrowed/Due/Rnw/Status header: **Current reservation** first (book id under Book and `queue position N` under Status), then **Currently borrowed**, then **Past loans**. Rows are selectable: Enter on a reservation offers Cancel reservation, on an open loan offers Return book/Renew book, and on a past loan offers Show Record, which switches to the Circulation Returned tab with that record selected. Right/Left move between the user list and this foldable area. Offers borrow/return/renew; the Admin buttons are ordered Add user, Edit user, Delete user. |
 | Circulation  | Loan register showing the book title with its id and the reader name with their id, borrowed date, due date and a one-line status such as `5d overdue`, `due in 9d` or `returned 2026-11-20`. A record search box sits at the right of the filter row and narrows the current tab by book or reader id/name. Filter buttons **Active** / **Recent** / **Returned**: Active has foldable *Overdue* and *On loan* groups (overdue first, oldest due date, then on loan due soonest); Recent sorts newest borrow first, with a later same-day checkout on top; Returned sorts newest return first, with a later same-day return on top. Borrow, return, renew, and (admin) set the desk date, hit **Reset Time** to return to today's real date, or **Delete record** the selected loan in any of the three tabs. Invalid loans show `Invalid (due to set date)` in Active/Recent and `Returned … (invalid)` in Returned, in red. In Admin mode the latest recorded activity date — the one that blocks moving the desk date earlier — is purple. |
 | Reservations | Searchable list of titles (title, author, id or topic) with each title's FIFO queue, position and pickup promise; join or cancel a reservation. The detail shows Copies total, Available, On loan and Waiting; Available 0 is red, Available >0 green and Waiting >0 magenta, and Right enters the queue, Up/Down walk the readers and Left returns to the title list; Enter on a queue row offers Cancel a reservation. The "Pick a title to see its FIFO reservation queue." hint sits below the two buttons. |
-| Reports      | Export a CSV report for one user, for all users, or an inventory/queue summary.                                                                                                                                      |
+| Reports      | Three preview tabs: **Individual user** (searchable reader list with the reader's loan history and current reservation on the right), **All users** (User, Tier, Borrowed, Renewals, Returned, Late Returned) and **Inventory** (catalog stock and queue table). The bottom **Download** button opens a confirmation page that explains the report, lets the path be changed, and writes the CSV matching the current tab. |
 
 ## Colour semantics
 
@@ -234,6 +234,12 @@ The Delete book and Delete user buttons first open a one-field search dialog (Bo
 title / User id or name); choosing a record opens the confirmation page. Deleting a loan
 record from Circulation is an Admin action available in Active, Recent and Returned, and
 always asks for confirmation because it cannot be undone.
+
+The Reports page has three tabs (Individual user, All users, Inventory) switched with
+`Left`/`Right` and `Enter`, like the Circulation filters. Its **Download** button opens a
+confirmation dialog that names the selected report, explains that the CSV is written to
+the path shown and that an existing file is refused, and lets that path be edited before
+`Submit` writes the file.
 
 The dialogs that ask for a book or a reader — Borrow, Return, Renew, Join the waiting
 queue and Cancel a reservation — use live searches instead of plain id boxes, the same

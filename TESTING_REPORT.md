@@ -1,9 +1,9 @@
 # StackDesk System Testing Report
 
-The terminal desk passed **124 of 124** automated checks on Linux with GCC 13 and the
-`-std=c++17 -pedantic-errors` flags. The 67 domain checks cover borrowing, returns,
+The terminal desk passed **127 of 127** automated checks on Linux with GCC 13 and the
+`-std=c++17 -pedantic-errors` flags. The 68 domain checks cover borrowing, returns,
 same-day return ordering, limits and reservations;
-fifty-three headless TUI checks cover the overview dashboard and the circulation register,
+fifty-five headless TUI checks cover the overview dashboard and the circulation register,
 and four lock-lifecycle checks cover the database lock. The test
 suite is itself a
 C++ program (`tests/run_tests.cpp`) linked against the same library objects as the
@@ -14,7 +14,7 @@ make test
 ~~~
 
 The counts were confirmed on Ubuntu 24.04.1 (WSL2) with g++ 13.3.0 and re-run on
-Windows/MinGW with g++ 15.2.0; both builds reported `124 passed, 0 failed`.
+Windows/MinGW with g++ 15.2.0; both builds reported `127 passed, 0 failed`.
 
 ## Test strategy
 
@@ -169,11 +169,12 @@ A missing primary with a backup present is refused instead of starting empty.
 | user report lists the loan | The user's loan appears as a row. |
 | all-users report lists the loan | The combined report includes it too. |
 | inventory report header / lists a title | The inventory summary lists each title with counts. |
+| all-users summary counts borrows, renewals and late returns | The summary row reports 1/1/1/1 for the test reader. |
 | csv quotes text fields | Text cells are quoted so commas and quotes are safe. |
 
 ### TUI frame checks (headless, part of `make test`)
 
-These fifty-three checks render `App::renderTuiFrame(width, 34, section, filter)` from a
+These fifty-five checks render `App::renderTuiFrame(width, 34, section, filter)` from a
 seeded temporary database. Nothing is displayed and no key is pressed.
 
 | Check | Expected behaviour |
@@ -191,6 +192,8 @@ seeded temporary database. Nothing is displayed and no key is pressed.
 | TUI catalog has a Delete book button | Admin rendering shows the `Delete book` button. |
 | TUI catalog drops Clear search and Edit topics | Neither `Clear search` nor `Edit topics` appears. |
 | TUI users page has a Delete user button | Admin rendering shows the `Delete user` button. |
+| Reports frame has the three tabs and the Download button | Individual user/All users/Inventory and Download are rendered. |
+| Reports Individual tab has the user search and list | The search box and a seeded reader appear. |
 | Users action bar puts Add user before Edit user | `Add user` appears before `Edit user` in the rendered bar. |
 | TUI circulation has a Delete record button | Admin rendering shows the `Delete record` button. |
 | Circulation marks a future loan as Invalid | The Active frame shows `Invalid (due to set date)`. |
@@ -295,17 +298,17 @@ the same layout is asserted deterministically by the frame checks above.
 
 ## Results
 
-All 124 checks passed:
+All 127 checks passed:
 
 ~~~
 $ make test
-124 passed, 0 failed
+127 passed, 0 failed
 ~~~
 
 The build is warning-free under `-std=c++17 -pedantic-errors -I. -O2 -Wall -Wextra
 -Wpedantic` (with `-pthread` added for the TUI translation unit and the final link) on
 Ubuntu 24.04.1 with g++ 13.3.0. The vendored header is addressed by its
-repository-relative path, so no extra include flag is needed. The 67 domain, fifty-three
-TUI and four lock checks also reported `124 passed, 0 failed` on Windows/MinGW g++ 15.2.0,
+repository-relative path, so no extra include flag is needed. The 68 domain, fifty-five
+TUI and four lock checks also reported `127 passed, 0 failed` on Windows/MinGW g++ 15.2.0,
 where only the third-party translation unit relaxes `-pedantic-errors` to work around the
 vendored header's `NOMINMAX` redefinition.

@@ -183,6 +183,12 @@ struct Ui {
     std::string reportPath{"report.csv"};
     std::string reportMessage;
     bool reportError = false;
+    int reportTab = 0;  // 0 Individual user, 1 All users, 2 Inventory
+    std::string reportUserSearch;
+    std::vector<std::string> reportUserLabels;
+    std::vector<std::string> reportUserIds;
+    std::vector<UserRow> reportUserRows;
+    int reportUserSelected = 0;
 
     std::string status;
     bool statusError = false;
@@ -230,7 +236,8 @@ struct Ui {
     Component holdMenu;
     Component catalogQueueMenu;
     Component holdQueueMenu;
-    Component reportPathInput;
+    Component reportUserSearchInput;
+    Component reportUserMenu;
     Component sidebarMenu;
 
     std::array<Component, kMaxFields> formInputs;
@@ -726,11 +733,28 @@ void refreshHolds(Ui& ui) {
                        ui.holdQueueLabels, ui.holdQueueSelected);
 }
 
+void refreshReportUsers(Ui& ui) {
+    ui.reportUserRows = listUsers(ui.state, ui.reportUserSearch);
+    ui.reportUserLabels.clear();
+    ui.reportUserIds.clear();
+    for (const UserRow& row : ui.reportUserRows) {
+        ui.reportUserLabels.push_back(row.id + "  " + shortText(row.name, 20));
+        ui.reportUserIds.push_back(row.id);
+    }
+    if (ui.reportUserIds.empty()) {
+        ui.reportUserLabels.push_back("(no matching users)");
+        ui.reportUserIds.emplace_back();
+    }
+    ui.reportUserSelected = clampTo(ui.reportUserSelected, 0,
+                                    static_cast<int>(ui.reportUserIds.size()) - 1);
+}
+
 void refreshAll(Ui& ui) {
     refreshCatalog(ui);
     refreshUsers(ui);
     refreshLoans(ui);
     refreshHolds(ui);
+    refreshReportUsers(ui);
 }
 
 // --- searchable dialog fields --------------------------------------------
@@ -1684,43 +1708,60 @@ void setReportStatus(Ui& ui, const std::string& text, bool error) {
     ui.reportError = error;
 }
 
-void exportUserReport(Ui& ui) {
+const UserRow* selectedReportUser(const Ui& ui) {
+    if (ui.reportUserRows.empty()) return nullptr;
+    const std::size_t index = static_cast<std::size_t>(
+        clampTo(ui.reportUserSelected, 0,
+                static_cast<int>(ui.reportUserRows.size()) - 1));
+    return &ui.reportUserRows[index];
+}
+
+std::string reportCsvForTab(const Ui& ui) {
+    if (ui.reportTab == 0) {
+        const UserRow* user = selectedReportUser(ui);
+        if (user == nullptr)
+            throw std::runtime_error("select a reader in the Individual user tab first");
+        return userCsv(ui.state, user->id);
+    }
+    if (ui.reportTab == 1) return allUsersCsv(ui.state);
+    return inventoryCsv(ui.state);
+}
+
+// The download confirmation page: it explains what the CSV contains, lets the
+// admin change the destination path, and only then writes the file.
+void openReportDownload(Ui& ui) {
     Ui* u = &ui;
-    openForm(ui, "Export one user's loans", {"User ID"}, {""},
-             "The file path is taken from the Reports screen.",
+    const UserRow* user = selectedReportUser(ui);
+    if (ui.reportTab == 0 && user == nullptr) {
+        setStatus(ui, "Select a reader in the list before downloading.", true);
+        return;
+    }
+    std::string explanation;
+    if (ui.reportTab == 0)
+        explanation = "Download the loan history of " + user->name + " (" +
+                      user->id + ") as CSV. The file is written to the path below; " +
+                      "an existing file is refused.";
+    else if (ui.reportTab == 1)
+        explanation = "Download every loan record in the library as CSV. The file is " +
+                      std::string("written to the path below; an existing file is refused.");
+    else
+        explanation =
+            "Download every catalog title with its copies, loans and waiting queue "
+            "as CSV. The file is written to the path below; an existing file is refused.";
+    openForm(ui, "Confirm download", {"File path"}, {ui.reportPath}, explanation,
              [u] {
-                 const std::string userId = trimText(u->formValues[0]);
+                 const std::string path = trimText(u->formValues[0]);
                  try {
-                     writeCsv(u->reportPath, userCsv(u->state, userId));
-                     setReportStatus(*u, "Wrote " + u->reportPath, false);
-                     setStatus(*u, "Wrote " + u->reportPath, false);
+                     const std::string contents = reportCsvForTab(*u);
+                     writeCsv(path, contents);
+                     u->reportPath = path;
+                     setReportStatus(*u, "Wrote " + path, false);
+                     setStatus(*u, "Wrote " + path, false);
                      closeForm(*u);
                  } catch (const std::exception& error) {
                      u->formError = error.what();
                  }
              });
-}
-
-void exportAllUsersReport(Ui& ui) {
-    try {
-        writeCsv(ui.reportPath, allUsersCsv(ui.state));
-        setReportStatus(ui, "Wrote " + ui.reportPath, false);
-        setStatus(ui, "Wrote " + ui.reportPath, false);
-    } catch (const std::exception& error) {
-        setReportStatus(ui, std::string("Cannot write report: ") + error.what(), true);
-        setStatus(ui, std::string("Cannot write report: ") + error.what(), true);
-    }
-}
-
-void exportInventoryReport(Ui& ui) {
-    try {
-        writeCsv(ui.reportPath, inventoryCsv(ui.state));
-        setReportStatus(ui, "Wrote " + ui.reportPath, false);
-        setStatus(ui, "Wrote " + ui.reportPath, false);
-    } catch (const std::exception& error) {
-        setReportStatus(ui, std::string("Cannot write report: ") + error.what(), true);
-        setStatus(ui, std::string("Cannot write report: ") + error.what(), true);
-    }
 }
 
 // --- drawing helpers ------------------------------------------------------
@@ -3120,36 +3161,228 @@ Component buildReservations(Ui& ui) {
     });
 }
 
+ButtonOption reportTabButton(Ui* u, int tab) {
+    ButtonOption option;
+    option.transform = [u, tab](const EntryState& state) {
+        Element chip = text(" " + state.label + " ") | borderLight;
+        if (u->reportTab == tab) chip |= bold;
+        if (state.focused) chip |= inverted;
+        return chip;
+    };
+    return option;
+}
+
+Element reportUserDetail(const Ui& ui, const UserRow* user) {
+    if (!user) return text("No user matches the search.") | dim;
+    Elements body;
+    body.push_back(text(user->name) | bold | color(Color::Cyan));
+    body.push_back(text("ID        " + user->id));
+    body.push_back(text("Tier      " + tierName(user->tier)));
+    body.push_back(text("Contact   " + user->contact));
+    Element overdue = text(std::to_string(user->overdue) + " overdue");
+    if (user->overdue > 0) {
+        overdue |= color(Color::Red);
+        overdue |= bold;
+    } else {
+        overdue |= dim;
+    }
+    body.push_back(hbox({text("Open      " +
+                              std::to_string(user->openLoans) + " loan(s), "),
+                         overdue}));
+    body.push_back(separator());
+    body.push_back(text("Loan history") | bold);
+    const std::vector<Column> columns{{"Book", 8, false}, {"Borrowed", 11, false},
+                                      {"Due", 11, false}, {"Rnw", 4, true},
+                                      {"Status", 30, false}};
+    body.push_back(tableRow(columns, {"Book", "Borrowed", "Due", "Rnw", "Status"}) | bold);
+    body.push_back(separator());
+    const std::vector<LoanRow> history = userHistory(ui.state, user->id);
+    if (history.empty()) {
+        body.push_back(text("   (none)") | dim);
+    } else {
+        const std::size_t shown = std::min<std::size_t>(history.size(), 8);
+        for (std::size_t i = 0; i < shown; ++i) {
+            const LoanRow& loan = history[i];
+            body.push_back(hbox({
+                text(tui::padRight(shortText(loan.book, 8), 8)),
+                text(tui::padRight(shortText(loan.issued.str(), 11), 11)),
+                text(tui::padRight(shortText(loan.due.str(), 11), 11)),
+                text(tui::padRight(shortText(std::to_string(loan.renewals), 4), 4)),
+                styledLoanStatus(ui, loan, 30),
+            }));
+        }
+        if (history.size() > shown)
+            body.push_back(text("... " + std::to_string(history.size() - shown) +
+                                " more") | dim);
+    }
+    body.push_back(separator());
+    body.push_back(text("Current reservation") | bold);
+    const std::vector<Column> resColumns{{"Book", 8, false},
+                                         {"Status", 24, false}};
+    body.push_back(tableRow(resColumns, {"Book", "Status"}) | bold);
+    body.push_back(separator());
+    bool anyHold = false;
+    for (const auto& item : ui.state.books) {
+        const Book& book = item.second;
+        for (std::size_t i = 0; i < book.holds.size(); ++i) {
+            if (book.holds[i].user != user->id) continue;
+            anyHold = true;
+            body.push_back(hbox({
+                text(tui::padRight(shortText(book.id, 8), 8)),
+                text(tui::padRight("queue position " + std::to_string(i + 1), 24)) |
+                    color(Color::Magenta),
+            }));
+        }
+    }
+    if (!anyHold) body.push_back(text("   (none)") | dim);
+    return vbox(std::move(body));
+}
+
+Element reportAllUsers(const Ui& ui) {
+    const std::vector<UserSummaryRow> rows = userSummaries(ui.state);
+    const std::vector<Column> columns{{"User", 30, false}, {"Tier", 10, false},
+                                      {"Borrowed", 10, true}, {"Renewals", 10, true},
+                                      {"Returned", 10, true},
+                                      {"Late Returned", 15, true}};
+    Elements body;
+    body.push_back(text("All users") | bold);
+    body.push_back(text("Loan activity for every registered reader.") | dim);
+    body.push_back(separator());
+    body.push_back(tableRow(columns, {"User", "Tier", "Borrowed", "Renewals",
+                                     "Returned", "Late Returned"}) | bold);
+    body.push_back(separator());
+    if (rows.empty()) {
+        body.push_back(text("No users registered.") | dim);
+    } else {
+        for (const UserSummaryRow& row : rows) {
+            body.push_back(tableRow(columns, {
+                row.name + " (" + row.id + ")", tierName(row.tier),
+                std::to_string(row.borrowed), std::to_string(row.renewals),
+                std::to_string(row.returned), std::to_string(row.lateReturned)}));
+        }
+    }
+    return vbox(std::move(body)) | flex;
+}
+
+Element reportInventory(const Ui& ui) {
+    const std::vector<BookRow> rows = listBooks(ui.state, "");
+    const std::vector<Column> columns{{"Book", 8, false}, {"Title", 26, false},
+                                      {"Author", 18, false}, {"Copies", 7, true},
+                                      {"On loan", 8, true}, {"Available", 9, true},
+                                      {"Waiting", 8, true}, {"Topics", 24, false}};
+    Elements body;
+    body.push_back(text("Inventory") | bold);
+    body.push_back(text("Catalog stock and reservation queues.") | dim);
+    body.push_back(separator());
+    body.push_back(tableRow(columns, {"Book", "Title", "Author", "Copies",
+                                     "On loan", "Available", "Waiting", "Topics"}) |
+                   bold);
+    body.push_back(separator());
+    long long copies = 0;
+    long long onLoan = 0;
+    long long waiting = 0;
+    for (const BookRow& row : rows) {
+        copies += row.copies;
+        onLoan += row.onLoan;
+        waiting += row.waiting;
+        body.push_back(tableRow(columns, {
+            row.id, row.title, row.author, std::to_string(row.copies),
+            std::to_string(row.onLoan), std::to_string(row.available),
+            std::to_string(row.waiting), topicList(row.topics)}));
+    }
+    body.push_back(separator());
+    body.push_back(text("TOTAL  " + std::to_string(rows.size()) + " titles, " +
+                        std::to_string(ui.state.users.size()) + " users, " +
+                        std::to_string(copies) + " copies, " +
+                        std::to_string(onLoan) + " on loan, " +
+                        std::to_string(waiting) + " waiting") |
+                   bold);
+    return vbox(std::move(body)) | flex;
+}
+
 Component buildReports(Ui& ui) {
     Ui* u = &ui;
-    ui.reportPathInput = Input(&ui.reportPath, "output file path ending in .csv");
-    auto oneUser = Button("Single user CSV", [u] { exportUserReport(*u); },
-                          boxButton());
-    auto allUsers = Button("All users CSV", [u] { exportAllUsersReport(*u); },
-                           boxButton());
-    auto inventory = Button("Inventory CSV", [u] { exportInventoryReport(*u); },
-                            boxButton());
-    auto actions = Container::Horizontal({oneUser, allUsers, inventory});
-    ui.pageActionStarts[5] = oneUser;
-    Component bar = focusSwitch(actions,
-                                [u] { u->reportPathInput->TakeFocus(); },
-                                [u] { u->reportPathInput->TakeFocus(); });
-    auto focus = Container::Vertical({ui.reportPathInput, bar});
-    return Renderer(focus, [u, actions] {
+    InputOption searchOption = InputOption::Default();
+    searchOption.multiline = false;
+    searchOption.on_change = [u] { u->reportUserSelected = 0; };
+    ui.reportUserSearchInput =
+        Input(&ui.reportUserSearch, "search id, name, tier or contact", searchOption);
+    auto individualTab = Button("Individual user",
+                                [u] { u->reportTab = 0; },
+                                reportTabButton(u, 0));
+    auto allUsersTab = Button("All users", [u] { u->reportTab = 1; },
+                              reportTabButton(u, 1));
+    auto inventoryTab = Button("Inventory", [u] { u->reportTab = 2; },
+                               reportTabButton(u, 2));
+    auto tabRow = Container::Horizontal({individualTab, allUsersTab, inventoryTab});
+    auto downloadButton = Button("Download", [u] { openReportDownload(*u); },
+                                 boxButton());
+    auto actions = Container::Horizontal({downloadButton});
+    ui.pageActionStarts[5] = downloadButton;
+    MenuOption userOption = MenuOption::Vertical();
+    Component list = focusSwitch(Menu(&ui.reportUserLabels, &ui.reportUserSelected,
+                                      userOption),
+                                 [downloadButton] { downloadButton->TakeFocus(); },
+                                 [u] { u->reportUserSearchInput->TakeFocus(); });
+    ui.reportUserMenu = list;
+    Component tabs = focusSwitch(tabRow, [u] {
+        if (u->reportTab == 0)
+            u->reportUserSearchInput->TakeFocus();
+        else
+            u->pageActionStarts[5]->TakeFocus();
+    }, [downloadButton] { downloadButton->TakeFocus(); });
+    Component search = focusSwitch(ui.reportUserSearchInput,
+                                   [list] { list->TakeFocus(); },
+                                   [tabRow] { tabRow->TakeFocus(); });
+    Component bar = focusSwitch(actions, [u, tabRow] {
+        if (u->reportTab == 0)
+            u->reportUserSearchInput->TakeFocus();
+        else
+            tabRow->TakeFocus();
+    }, [u, list, tabRow] {
+        if (u->reportTab == 0)
+            list->TakeFocus();
+        else
+            tabRow->TakeFocus();
+    });
+    auto focus = Container::Vertical({
+        tabs,
+        Maybe(search, [u] { return u->reportTab == 0; }),
+        Maybe(list, [u] { return u->reportTab == 0; }),
+        bar,
+    });
+    return Renderer(focus, [u, individualTab, allUsersTab, inventoryTab, actions] {
+        refreshReportUsers(*u);
         Elements body;
-        body.push_back(text("Export a CSV report") | bold);
-        body.push_back(text("The path must be a new file ending in .csv; an existing file is refused.") | dim);
+        body.push_back(hbox({
+            text("Reports  "),
+            individualTab->Render(), text(" "), allUsersTab->Render(),
+            text(" "), inventoryTab->Render(),
+        }));
         body.push_back(separator());
-        body.push_back(hbox({text("File path  "), u->reportPathInput->Render() | flex}));
+        if (u->reportTab == 0) {
+            const UserRow* user = selectedReportUser(*u);
+            body.push_back(hbox({
+                text("Search  "), u->reportUserSearchInput->Render() | flex,
+            }));
+            body.push_back(hbox({
+                u->reportUserMenu->Render() | border |
+                    size(WIDTH, EQUAL, kListWidth),
+                reportUserDetail(*u, user) | border | flex,
+            }) | flex);
+        } else if (u->reportTab == 1) {
+            body.push_back(reportAllUsers(*u));
+        } else {
+            body.push_back(reportInventory(*u));
+        }
         body.push_back(separator());
         body.push_back(actionBar(actions));
-        body.push_back(separator());
         if (u->reportMessage.empty())
-            body.push_back(text("No report exported yet.") | dim);
+            body.push_back(text("Download writes a new CSV; an existing file is refused.") |
+                           dim);
         else
             body.push_back(text(u->reportMessage) |
                            color(u->reportError ? Color::Red : Color::Green));
-        body.push_back(text("") | dim);
         return vbox(std::move(body)) | flex;
     });
 }

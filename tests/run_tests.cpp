@@ -397,6 +397,19 @@ void testReports() {
     const std::string inventory = inventoryCsv(s);
     check(inventory.find("book_id,title,author") != std::string::npos, "inventory report header");
     check(inventory.find("B2") != std::string::npos, "inventory lists a title");
+    State stats = sample();
+    borrowBook(stats, rules, "B1", "S1");
+    stats.day = Date::parse("2026-01-10");
+    renewLoan(stats, rules, "B1", "S1");
+    stats.day = Date::parse("2026-01-30");
+    returnBook(stats, "B1", "S1");
+    const std::vector<UserSummaryRow> rows = userSummaries(stats);
+    const UserSummaryRow* s1 = nullptr;
+    for (const UserSummaryRow& row : rows)
+        if (row.id == "S1") s1 = &row;
+    check(s1 != nullptr && s1->borrowed == 1 && s1->renewals == 1 &&
+              s1->returned == 1 && s1->lateReturned == 1,
+          "all-users summary counts borrows, renewals and late returns");
 }
 
 void testCsvEscaping() {
@@ -462,6 +475,15 @@ void testTuiFrame(const fs::path& folder) {
     check(reservations.find("Pick a title to see its FIFO reservation queue.") !=
               std::string::npos,
           "TUI reservations frame keeps the hint below the buttons");
+    const std::string reports = app.renderTuiFrame(170, 40, 5);
+    check(reports.find("Individual user") != std::string::npos &&
+              reports.find("All users") != std::string::npos &&
+              reports.find("Inventory") != std::string::npos &&
+              reports.find("Download") != std::string::npos,
+          "Reports frame has the three tabs and the Download button");
+    check(reports.find("Search") != std::string::npos &&
+              reports.find("Taylor Lee") != std::string::npos,
+          "Reports Individual tab has the user search and list");
 }
 
 // The circulation register must show titles, reader names and both dates, and

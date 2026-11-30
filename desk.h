@@ -36,6 +36,11 @@ struct HoldRow {
     bool ready;
     Date offered;      // valid only when ready
 };
+struct UserSummaryRow {
+    std::string id, name;
+    Tier tier;
+    int borrowed, renewals, returned, lateReturned;
+};
 
 // Catalog. Mutating calls are rejected for non-admin roles by the caller.
 std::vector<BookRow> listBooks(const State& s, const std::string& search);
@@ -88,5 +93,6 @@ void offerCopies(Book& b, int onLoan, Date offerDay);
 std::string userCsv(const State& s, const std::string& userId);
 std::string allUsersCsv(const State& s);
 std::string inventoryCsv(const State& s);
+std::vector<UserSummaryRow> userSummaries(const State& s);
 }
 #endif

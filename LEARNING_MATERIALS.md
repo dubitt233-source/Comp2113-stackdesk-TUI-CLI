@@ -578,3 +578,4 @@ The date form keeps a separate ormErrorDate token: when dvanceDay rejects a da
 
 With the activity-floor guard, every accepted action keeps the loan log valid: the current version no longer creates invalid records from a clean snapshot, so the bulk Remove Invalid UI was removed. Only legacy or hand-edited snapshots can contain invalid dates; they stay red and can be deleted individually, and a randomized mix of date moves and actions asserts the invariant in the test suite.
 
+Reports is a normal Page rather than a set of one-shot export buttons: three tab buttons drive reportTab, the Individual tab reuses the user search/list composition, All users is driven by userSummaries, Inventory by listBooks, and one Download button opens the standard form as a confirmation page (report explanation plus editable path) before calling writeCsv. This keeps preview and download in sync with the current tab.

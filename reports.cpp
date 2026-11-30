@@ -44,6 +44,25 @@ std::string allUsersCsv(const State& s) {
     for (const LoanRow& l : allLoans(s)) out += loanLine(l) + "\r\n";
     return out;
 }
+
+std::vector<UserSummaryRow> userSummaries(const State& s) {
+    std::vector<UserSummaryRow> rows;
+    for (const auto& item : s.users) {
+        const User& u = item.second;
+        UserSummaryRow row{u.id, u.name, u.tier, 0, 0, 0, 0};
+        for (const Loan& loan : s.loans) {
+            if (loan.user != u.id) continue;
+            ++row.borrowed;
+            row.renewals += loan.renewals;
+            if (loan.closed) {
+                ++row.returned;
+                if (loan.due < loan.returned) ++row.lateReturned;
+            }
+        }
+        rows.push_back(std::move(row));
+    }
+    return rows;
+}
 std::string inventoryCsv(const State& s) {
     std::ostringstream out;
     out << "book_id,title,author,copies,on_loan,available,waiting,topics\r\n";
