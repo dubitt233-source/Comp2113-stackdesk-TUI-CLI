@@ -6,7 +6,7 @@ INCLUDES := -I.
 THREADS := -pthread
 TARGET := stackdesk
 SOURCES := main.cpp app.cpp tui_app.cpp tui.cpp model.cpp date.cpp policy.cpp storage.cpp \
-           catalog.cpp users.cpp circulation.cpp reservations.cpp reports.cpp
+           catalog.cpp users.cpp circulation.cpp reservations.cpp reports.cpp demo.cpp
 OBJECTS := $(SOURCES:%.cpp=build/%.o)
 LIB_OBJECTS := $(filter-out build/main.o,$(OBJECTS))
 

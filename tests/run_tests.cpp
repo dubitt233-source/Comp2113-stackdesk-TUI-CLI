@@ -3,6 +3,7 @@
 #include "app.h"
 #include "desk.h"
 #include "storage.h"
+#include <algorithm>
 #include <filesystem>
 #include <iostream>
 #include <string>
@@ -436,6 +437,26 @@ void testReports() {
           "report default path sanitizes the reader id");
 }
 
+void testDemoSeed() {
+    State s;
+    s.day = Date::parse("2026-11-01");
+    seedDemoData(s);
+    check(s.books.size() == 10 && s.users.size() == 8,
+          "demo seed has ten books and eight readers");
+    check(s.loans.size() == 12, "demo seed has seven open and five closed loans");
+    const auto active = std::count_if(
+        s.loans.begin(), s.loans.end(), [](const Loan& loan) { return !loan.closed; });
+    check(active == 7, "demo seed has seven open loans");
+    const int holds = static_cast<int>(queueOf(s, "BK532").size() +
+                                       queueOf(s, "BK816").size());
+    check(holds == 3 && queueOf(s, "BK816")[0].ready,
+          "demo seed has three reservations with one ready pickup");
+    check(s.books.at("BK950").holds.empty() &&
+              std::none_of(s.loans.begin(), s.loans.end(),
+                           [](const Loan& loan) { return loan.book == "BK950"; }),
+          "demo seed leaves BK950 as an empty-state title");
+}
+
 void testCsvEscaping() {
     const std::string out = inventoryCsv(sample());
     check(out.find("\"Title One\"") != std::string::npos, "csv quotes text fields");
@@ -526,6 +547,10 @@ void testTuiFrame(const fs::path& folder) {
           "every page except Reports has a Refresh button");
     check(reports.find("Refresh") == std::string::npos,
           "Reports has no Refresh button");
+    check(tallOverview.find("Reset demo data") != std::string::npos,
+          "Admin Overview has a Reset demo data button");
+    check(reports.find("Reset demo data") == std::string::npos,
+          "Reports has no Reset demo data button");
 }
 
 // The circulation register must show titles, reader names and both dates, and
@@ -764,6 +789,7 @@ int main() {
     testStorage(folder);
     testLocks(folder);
     testReports();
+    testDemoSeed();
     testCsvEscaping();
     testTuiFrame(folder);
     testTuiCirculation(folder);

@@ -2483,6 +2483,59 @@ Element overviewBody(Ui& ui, const Component& actions) {
     return vbox(std::move(body)) | flex;
 }
 
+// Replace the whole snapshot with the default demo records while keeping the
+// current desk date. The old snapshot becomes the storage backup.
+void resetDemoData(Ui& ui) {
+    State fresh;
+    fresh.day = ui.state.day;
+    seedDemoData(fresh);
+    ui.storage.save(fresh);
+    ui.state = std::move(fresh);
+    ui.catalogSearch.clear();
+    ui.userSearch.clear();
+    ui.circulationSearch.clear();
+    ui.holdSearch.clear();
+    ui.reportUserSearch.clear();
+    ui.reportMessage.clear();
+    ui.reportError = false;
+    ui.reportTab = 0;
+    ui.loanFilter = LoanFilter::Active;
+    ui.catalogSelected = 0;
+    ui.catalogQueueSelected = 0;
+    ui.userSelected = 0;
+    ui.userReservationSelected = 0;
+    ui.userOpenHistorySelected = 0;
+    ui.userPastHistorySelected = 0;
+    ui.overdueSelected = 0;
+    ui.onLoanSelected = 0;
+    ui.recentSelected = 0;
+    ui.returnedSelected = 0;
+    ui.holdSelected = 0;
+    ui.holdQueueSelected = 0;
+    ui.reportUserSelected = 0;
+    ui.overviewCatalogSelected = 0;
+    ui.overviewQueuePageStart = 0;
+    ui.overviewQueueSelected = 0;
+    refreshAll(ui);
+    setStatus(ui, "Loaded the default demo data.", false);
+}
+
+void openResetDemoConfirm(Ui& ui) {
+    Ui* u = &ui;
+    askConfirm(ui, "Reset demo data",
+               {"Replace every book, reader, loan and reservation with the default demo set?",
+                "The current snapshot is replaced; the previous snapshot remains as the .bak backup."},
+               [u] {
+                   try {
+                       resetDemoData(*u);
+                       closeConfirm(*u);
+                   } catch (const std::exception& error) {
+                       closeConfirm(*u);
+                       setStatus(*u, error.what(), true);
+                   }
+               });
+}
+
 Component buildOverview(Ui& ui) {
     Ui* u = &ui;
     const auto admin = [u] { return u->role == Role::Admin; };
@@ -2497,8 +2550,11 @@ Component buildOverview(Ui& ui) {
     auto openCirculation = Button("Open circulation", [u] { openCirculationPage(*u); },
                                   boxButton());
     auto refresh = Button("Refresh", [u] { refreshPage(*u); }, boxButton());
+    auto resetDemo = Maybe(Button("Reset demo data", [u] { openResetDemoConfirm(*u); },
+                                  boxButton()), admin);
     auto actions = Container::Horizontal({newLoan, addBook, addUser,
-                                          openCatalog, openCirculation, refresh});
+                                          openCatalog, openCirculation, refresh,
+                                          resetDemo});
     ui.pageActionStarts[0] = newLoan;
 
     MenuOption catalogOption = MenuOption::Vertical();

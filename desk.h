@@ -99,5 +99,7 @@ std::string inventoryCsv(const State& s);
 std::string userSummaryCsv(const State& s);
 std::string reportFileName(int tab, const std::string& readerId);
 std::vector<UserSummaryRow> userSummaries(const State& s);
+// Replaces state with the seeded demonstration records, relative to state.day.
+void seedDemoData(State& state);
 }
 #endif
