@@ -93,6 +93,7 @@ void offerCopies(Book& b, int onLoan, Date offerDay);
 std::string userCsv(const State& s, const std::string& userId);
 std::string allUsersCsv(const State& s);
 std::string inventoryCsv(const State& s);
+std::string userSummaryCsv(const State& s);
 std::vector<UserSummaryRow> userSummaries(const State& s);
 }
 #endif

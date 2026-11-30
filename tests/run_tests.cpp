@@ -410,6 +410,12 @@ void testReports() {
     check(s1 != nullptr && s1->borrowed == 1 && s1->renewals == 1 &&
               s1->returned == 1 && s1->lateReturned == 1,
           "all-users summary counts borrows, renewals and late returns");
+    const std::string summaryCsv = userSummaryCsv(stats);
+    check(summaryCsv.find("user,tier,borrowed,renewals,returned,late_returned") !=
+                  std::string::npos &&
+              summaryCsv.find("\"Student One (S1)\",STUDENT,1,1,1,1") !=
+                  std::string::npos,
+          "all-users CSV mirrors the summary tab");
 }
 
 void testCsvEscaping() {

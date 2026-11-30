@@ -112,8 +112,9 @@ struct Ui {
     std::string database;
 
     int section = 0;
-    std::vector<std::string> sections{"Overview", "Catalog", "Users",
-                                      "Circulation", "Reservations", "Reports"};
+    std::vector<std::string> sidebarSections;
+    std::vector<int> sidebarSectionIds;
+    int sidebarSelected = 0;
 
     std::string catalogSearch;
     std::vector<std::string> catalogLabels;
@@ -1072,8 +1073,32 @@ void afterChange(Ui& ui, const std::string& message) {
     closeForm(ui);
 }
 
+// The sidebar omits Reports for User mode and maps the remaining rows back to
+// the fixed section numbers used by the content tab.
+void refreshSidebar(Ui& ui) {
+    static const char* names[] = {"Overview", "Catalog", "Users", "Circulation",
+                                  "Reservations", "Reports"};
+    ui.sidebarSections.clear();
+    ui.sidebarSectionIds.clear();
+    for (int id = 0; id < 6; ++id) {
+        if (id == 5 && ui.role == Role::User) continue;
+        ui.sidebarSections.emplace_back(names[id]);
+        ui.sidebarSectionIds.push_back(id);
+    }
+    if (ui.role == Role::User && ui.section == 5) ui.section = 0;
+    ui.sidebarSelected = 0;
+    for (std::size_t i = 0; i < ui.sidebarSectionIds.size(); ++i)
+        if (ui.sidebarSectionIds[i] == ui.section) {
+            ui.sidebarSelected = static_cast<int>(i);
+            break;
+        }
+}
+
 void toggleRole(Ui& ui) {
+    const bool leavingReports = ui.role == Role::Admin && ui.section == 5;
     ui.role = ui.role == Role::Admin ? Role::User : Role::Admin;
+    refreshSidebar(ui);
+    if (leavingReports && ui.content) ui.content->TakeFocus();
     setStatus(ui, std::string("Mode: ") + roleName(ui.role), false);
 }
 
@@ -1894,7 +1919,7 @@ std::string reportCsvForTab(const Ui& ui) {
             throw std::runtime_error("select a reader in the Individual user tab first");
         return userCsv(ui.state, user->id);
     }
-    if (ui.reportTab == 1) return allUsersCsv(ui.state);
+    if (ui.reportTab == 1) return userSummaryCsv(ui.state);
     return inventoryCsv(ui.state);
 }
 
@@ -3244,6 +3269,7 @@ Component buildCirculation(Ui& ui) {
                 } else if (current == 3) {  // Borrow -> search box
                     focusSearch();
                 } else if (current == 0) {
+                    refreshSidebar(*u);
                     if (u->sidebarMenu) u->sidebarMenu->TakeFocus();
                 } else {
                     stops[static_cast<std::size_t>(current) - 1]->TakeFocus();
@@ -3962,8 +3988,17 @@ Component buildHelp(Ui& ui) {
 
 Component buildSidebar(Ui& ui) {
     Ui* u = &ui;
+    refreshSidebar(ui);
     MenuOption option = MenuOption::Vertical();
-    option.on_enter = [u] {
+    const auto selectSection = [u] {
+        const std::size_t index = static_cast<std::size_t>(
+            clampTo(u->sidebarSelected, 0,
+                    static_cast<int>(u->sidebarSectionIds.size()) - 1));
+        u->section = u->sidebarSectionIds[index];
+    };
+    option.on_change = selectSection;
+    option.on_enter = [u, selectSection] {
+        selectSection();
         if (u->content) u->content->TakeFocus();
     };
     auto roleButton = Button("Switch role (F2)", [u] { toggleRole(*u); },
@@ -3977,9 +4012,10 @@ Component buildSidebar(Ui& ui) {
     auto menuHint = Renderer([] {
         return text("(Shift + Left)") | color(Color::Yellow);
     });
-    ui.sidebarMenu = focusSwitch(Menu(&ui.sections, &ui.section, option),
-                                 [roleButton] { roleButton->TakeFocus(); },
-                                 [quitButton] { quitButton->TakeFocus(); });
+    ui.sidebarMenu =
+        focusSwitch(Menu(&ui.sidebarSections, &ui.sidebarSelected, option),
+                    [roleButton] { roleButton->TakeFocus(); },
+                    [quitButton] { quitButton->TakeFocus(); });
     ui.sidebar = Container::Vertical({
         ui.sidebarMenu,
         roleButton,
@@ -4030,6 +4066,7 @@ Component buildRoot(Ui& ui) {
                 return false;
             }
             if (u->sidebarMenu) {
+                refreshSidebar(*u);
                 u->sidebarMenu->TakeFocus();
                 return true;
             }
@@ -4085,6 +4122,7 @@ Component buildRoot(Ui& ui) {
         if (event == Event::Escape) {
             if (u->formOpen || u->helpOpen) return false;  // dialogs close themselves
             if (u->content && u->content->Focused()) {
+                refreshSidebar(*u);
                 u->sidebar->TakeFocus();
                 return true;
             }

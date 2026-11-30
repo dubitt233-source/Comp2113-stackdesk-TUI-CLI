@@ -11,10 +11,11 @@ which mode to use when it starts, while the TUI starts in User mode. `F2` switch
 any time in the TUI, and `M` does the same in the line-based menu. No login is required.
 The mode only controls which actions are offered.
 
-- **User** — borrow, return, renew, join a waiting queue, search the catalog, and
-  export a report.
-- **Admin** — everything a user can do, plus adding and editing books and users,
-  editing subject topics, and moving the desk date to test overdue behaviour.
+- **User** — borrow, return, renew, join a waiting queue, and search the catalog.
+  Reports are Admin-only, so the User sidebar has five sections.
+- **Admin** — everything a user can do, plus Reports, adding and editing books and
+  users, editing subject topics, and moving the desk date to test overdue behaviour.
+  Switching from Admin in Reports back to User returns to Overview.
 
 ## Build and run on the CS Academy server
 
@@ -154,7 +155,7 @@ a terminal, and the Makefile supplies the include path and the threading flag.
 | Users        | Searchable user table with tier and open/overdue counts. Below the reader summary the detail shows one **Loan history** area with three foldable groups under a single shared Book/Borrowed/Due/Rnw/Status header: **Current reservation** first (book id under Book and `queue position N` under Status), then **Currently borrowed**, then **Past loans**. Rows are selectable: Enter on a reservation offers Cancel reservation, on an open loan offers Return book/Renew book, and on a past loan offers Show Record, which switches to the Circulation Returned tab with that record selected. Right/Left move between the user list and this foldable area. Offers borrow/return/renew; the Admin buttons are ordered Add user, Edit user, Delete user. |
 | Circulation  | Loan register showing the book title with its id and the reader name with their id, borrowed date, due date and a one-line status such as `5d overdue`, `due in 9d` or `returned 2026-11-20`. A record search box sits at the right of the filter row and narrows the current tab by book or reader id/name. Filter buttons **Active** / **Recent** / **Returned**: Active has foldable *Overdue* and *On loan* groups (overdue first, oldest due date, then on loan due soonest); Recent sorts newest borrow first, with a later same-day checkout on top; Returned sorts newest return first, with a later same-day return on top. Borrow, return, renew, and (admin) set the desk date, hit **Reset Time** to return to today's real date, or **Delete record** the selected loan in any of the three tabs. Invalid loans show `Invalid (due to set date)` in Active/Recent and `Returned … (invalid)` in Returned, in red. In Admin mode the latest recorded activity date — the one that blocks moving the desk date earlier — is purple. |
 | Reservations | Searchable list of titles (title, author, id or topic) with each title's FIFO queue, position and pickup promise; join or cancel a reservation. The detail shows Copies total, Available, On loan and Waiting; Available 0 is red, Available >0 green and Waiting >0 magenta, and Right enters the queue, Up/Down walk the readers and Left returns to the title list; Enter on a queue row offers Cancel a reservation. The "Pick a title to see its FIFO reservation queue." hint sits below the two buttons. |
-| Reports      | Three preview tabs: **Individual user** (searchable reader list with the reader's loan history and current reservation on the right; Enter on a reader opens that reader's download confirmation), **All users** (User, Tier, Borrowed, Renewals, Returned, Late Returned) and **Inventory** (catalog stock and queue table). The bottom **Download** button opens a confirmation page that explains the report, lets the path be changed, and writes the CSV matching the current tab. |
+| Reports      | Admin-only. Three preview tabs: **Individual user** (searchable reader list with the reader's loan history and current reservation on the right; Enter on a reader opens that reader's download confirmation), **All users** (User, Tier, Borrowed, Renewals, Returned, Late Returned) and **Inventory** (catalog stock and queue table). The bottom **Download** button opens a confirmation page that explains the report, lets the path be changed, and writes the CSV matching the current tab; All users exports exactly the summary columns shown in its tab. |
 
 ## Colour semantics
 
@@ -203,7 +204,7 @@ removed; any legacy invalid row can still be removed individually with **Delete 
 ## TUI layout and key bindings
 
 The screen has a header (project name, current role, desk date and key hints), a left
-sidebar listing the six sections plus `Switch role (F2)`, `Help (F1)` and `Quit (F10)`,
+sidebar listing five sections in User mode or six in Admin mode plus `Switch role (F2)`, `Help (F1)` and `Quit (F10)`,
 a main panel, and a status footer showing the result of the last action.
 
 | Key             | Action                                                                                                                     |
@@ -217,7 +218,7 @@ a main panel, and a status footer showing the result of the last action.
 | Enter           | Open the highlighted section, or activate the focused button; in a form, move to the next field or submit on the last one. |
 | Esc             | Return to the section menu, close a dialog, or close the help overlay (its Close button or Enter work too).                 |
 | F1              | Open or close the help overlay.                                                                                            |
-| F2              | Switch between User and Admin mode.                                                                                        |
+| F2              | Switch between User and Admin mode; switching to User while in Reports returns to Overview.                                |
 | F10             | Quit.                                                                                                                      |
 
 The Catalog, Users, Circulation and Reservations search rows end with an amber

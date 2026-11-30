@@ -63,6 +63,20 @@ std::vector<UserSummaryRow> userSummaries(const State& s) {
     }
     return rows;
 }
+
+// The All users tab's preview and its downloaded CSV use the same summary.
+std::string userSummaryCsv(const State& s) {
+    std::string out =
+        "user,tier,borrowed,renewals,returned,late_returned\r\n";
+    for (const UserSummaryRow& row : userSummaries(s)) {
+        out += cell(row.name + " (" + row.id + ")") + ',' +
+               tierName(row.tier) + ',' + std::to_string(row.borrowed) + ',' +
+               std::to_string(row.renewals) + ',' +
+               std::to_string(row.returned) + ',' +
+               std::to_string(row.lateReturned) + "\r\n";
+    }
+    return out;
+}
 std::string inventoryCsv(const State& s) {
     std::ostringstream out;
     out << "book_id,title,author,copies,on_loan,available,waiting,topics\r\n";
