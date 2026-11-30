@@ -2019,6 +2019,8 @@ Element holdDetail(const Ui& ui, const BookRow* book) {
     if (book->waiting > 0) waiting |= color(Color::Magenta);
     else waiting |= dim;
     body.push_back(hbox({
+        text("Copies " + std::to_string(book->copies) + " total"),
+        text("   "),
         available,
         text("   On loan " + std::to_string(book->onLoan)),
         waiting,

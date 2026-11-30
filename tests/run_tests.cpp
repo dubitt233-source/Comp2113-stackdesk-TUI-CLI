@@ -612,6 +612,8 @@ void testTuiQueueDetail(const fs::path& folder) {
     const std::string frame = app.renderTuiFrame(170, 40, 4);
     check(frame.find("Available 0") != std::string::npos,
           "Reservations shows Available 0 in the detail");
+    check(frame.find("Copies 1 total") != std::string::npos,
+          "Reservations shows the total copy count");
     check(frame.find("Waiting 1") != std::string::npos,
           "Reservations shows the waiting count");
     check(frame.find("# User") != std::string::npos,
