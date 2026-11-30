@@ -429,6 +429,11 @@ void testTuiFrame(const fs::path& folder) {
     check(overview.find("StackDesk") != std::string::npos, "TUI overview frame has the header");
     check(overview.find("Library overview") != std::string::npos, "TUI overview frame has the dashboard heading");
     check(overview.find("Catalog titles") != std::string::npos, "TUI overview frame has the metric cards");
+    check(overview.find("Catalog at a glance") != std::string::npos &&
+              overview.find("Pickup queue") != std::string::npos,
+          "TUI overview frame has the selectable dashboard panels");
+    check(overview.find("Page 1/1 · 1 title") != std::string::npos,
+          "TUI overview pickup queue shows its page indicator");
     check(overview.find("(Shift + Left)") != std::string::npos,
           "TUI sidebar shows the Shift+Left hint");
     const std::size_t shiftLeftHint = overview.find("(Shift + Left)");

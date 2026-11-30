@@ -41,6 +41,7 @@ constexpr int kPickerRows = 5;
 constexpr int kLoanBookWidth = 30;
 constexpr int kLoanReaderWidth = 19;
 constexpr int kLoanStatusWidth = 30;
+constexpr int kOverviewQueuePageSize = 4;
 
 // A field that is a live search instead of plain text: the value is the id, and
 // the label list under the field is rebuilt from the current search text.
@@ -122,6 +123,15 @@ struct Ui {
     std::vector<HoldRow> catalogQueueRows;
     std::vector<std::string> catalogQueueLabels;
     int catalogQueueSelected = 0;
+    std::vector<BookRow> overviewCatalogBooks;
+    std::vector<std::string> overviewCatalogLabels;
+    int overviewCatalogSelected = 0;
+    std::vector<std::string> overviewQueueIds;
+    std::vector<std::string> overviewQueueTitles;
+    std::vector<int> overviewQueueWaiting;
+    std::vector<std::string> overviewQueueLabels;
+    int overviewQueuePageStart = 0;
+    int overviewQueueSelected = 0;
 
     std::string userSearch;
     std::vector<std::string> userLabels;
@@ -236,6 +246,9 @@ struct Ui {
     Component holdMenu;
     Component catalogQueueMenu;
     Component holdQueueMenu;
+    std::array<Component, 4> overviewCards;
+    Component overviewCatalogMenu;
+    Component overviewPickupMenu;
     Component reportUserSearchInput;
     Component reportUserMenu;
     Component sidebarMenu;
@@ -749,12 +762,61 @@ void refreshReportUsers(Ui& ui) {
                                     static_cast<int>(ui.reportUserIds.size()) - 1);
 }
 
+void refreshOverview(Ui& ui) {
+    ui.overviewCatalogBooks.clear();
+    ui.overviewCatalogLabels.clear();
+    for (const auto& item : ui.state.books) {
+        if (ui.overviewCatalogBooks.size() >= 5) break;
+        const BookRow row = bookRow(ui.state, item.second);
+        ui.overviewCatalogBooks.push_back(row);
+        ui.overviewCatalogLabels.push_back(row.title + " (" + row.id + ")");
+    }
+    if (ui.overviewCatalogLabels.empty())
+        ui.overviewCatalogLabels.push_back("(no books yet)");
+    ui.overviewCatalogSelected =
+        clampTo(ui.overviewCatalogSelected, 0,
+                static_cast<int>(ui.overviewCatalogBooks.size()) - 1);
+    ui.overviewQueueIds.clear();
+    ui.overviewQueueTitles.clear();
+    ui.overviewQueueWaiting.clear();
+    for (const auto& item : ui.state.books) {
+        if (item.second.holds.empty()) continue;
+        ui.overviewQueueIds.push_back(item.second.id);
+        ui.overviewQueueTitles.push_back(item.second.title);
+        ui.overviewQueueWaiting.push_back(
+            static_cast<int>(item.second.holds.size()));
+    }
+    const int total = static_cast<int>(ui.overviewQueueIds.size());
+    const int maxStart = total == 0 ? 0
+        : ((total - 1) / kOverviewQueuePageSize) * kOverviewQueuePageSize;
+    ui.overviewQueuePageStart =
+        clampTo(ui.overviewQueuePageStart, 0, maxStart);
+    ui.overviewQueueLabels.clear();
+    if (total == 0) {
+        ui.overviewQueueLabels.push_back("(no waiting queues)");
+        ui.overviewQueueSelected = 0;
+    } else {
+        const int end = std::min(total, ui.overviewQueuePageStart +
+                                            kOverviewQueuePageSize);
+        for (int i = ui.overviewQueuePageStart; i < end; ++i)
+            ui.overviewQueueLabels.push_back(
+                shortText(ui.overviewQueueTitles[static_cast<std::size_t>(i)], 26) +
+                " (" + ui.overviewQueueIds[static_cast<std::size_t>(i)] + ")  " +
+                std::to_string(ui.overviewQueueWaiting[
+                    static_cast<std::size_t>(i)]) + " waiting");
+        ui.overviewQueueSelected =
+            clampTo(ui.overviewQueueSelected, 0,
+                    static_cast<int>(ui.overviewQueueLabels.size()) - 1);
+    }
+}
+
 void refreshAll(Ui& ui) {
     refreshCatalog(ui);
     refreshUsers(ui);
     refreshLoans(ui);
     refreshHolds(ui);
     refreshReportUsers(ui);
+    refreshOverview(ui);
 }
 
 // --- searchable dialog fields --------------------------------------------
@@ -1629,6 +1691,61 @@ void showReturnedRecord(Ui& ui, const LoanRow& loan) {
     setStatus(ui, "Showing returned loan for " + bookTitleOf(ui, loan.book), false);
 }
 
+// Dashboard jumps: keep the selected record/focus in the destination page.
+void openCatalogAt(Ui& ui, const std::string& bookId) {
+    ui.section = 1;
+    ui.catalogSearch.clear();
+    refreshCatalog(ui);
+    for (std::size_t i = 0; i < ui.catalogRows.size(); ++i) {
+        if (ui.catalogRows[i].id == bookId) {
+            ui.catalogSelected = static_cast<int>(i);
+            break;
+        }
+    }
+    if (ui.content) ui.content->TakeFocus();
+    if (ui.bookMenu) ui.bookMenu->TakeFocus();
+    setStatus(ui, "Showing " + bookTitleOf(ui, bookId) + " in Catalog", false);
+}
+
+void openReservationsAt(Ui& ui, const std::string& bookId) {
+    ui.section = 4;
+    ui.holdSearch.clear();
+    refreshHolds(ui);
+    for (std::size_t i = 0; i < ui.holdRows.size(); ++i) {
+        if (ui.holdRows[i].id == bookId) {
+            ui.holdSelected = static_cast<int>(i);
+            break;
+        }
+    }
+    if (ui.content) ui.content->TakeFocus();
+    if (ui.holdMenu) ui.holdMenu->TakeFocus();
+    setStatus(ui, "Showing " + bookTitleOf(ui, bookId) + " in Reservations", false);
+}
+
+void openCatalogPage(Ui& ui) {
+    ui.section = 1;
+    ui.catalogSearch.clear();
+    refreshCatalog(ui);
+    if (ui.content) ui.content->TakeFocus();
+    if (ui.bookMenu) ui.bookMenu->TakeFocus();
+}
+
+void openCirculationPage(Ui& ui) {
+    ui.section = 3;
+    ui.loanFilter = LoanFilter::Active;
+    ui.circulationSearch.clear();
+    refreshLoans(ui);
+    if (ui.content) ui.content->TakeFocus();
+}
+
+void openReservationsPage(Ui& ui) {
+    ui.section = 4;
+    ui.holdSearch.clear();
+    refreshHolds(ui);
+    if (ui.content) ui.content->TakeFocus();
+    if (ui.holdMenu) ui.holdMenu->TakeFocus();
+}
+
 // Enter on a Catalog row: the same actions as the Catalog buttons, for that book.
 void openBookActions(Ui& ui, const std::string& bookId) {
     Ui* u = &ui;
@@ -1822,22 +1939,6 @@ Element tableRow(const std::vector<Column>& columns,
 }
 
 // A compact fixed-width table with a header, a rule and an overflow note.
-Element dataTable(const std::vector<Column>& columns,
-                  const std::vector<std::vector<std::string>>& rows,
-                  std::size_t limit) {
-    std::vector<std::string> headers;
-    headers.reserve(columns.size());
-    for (const Column& column : columns) headers.push_back(column.header);
-    Elements lines;
-    lines.push_back(tableRow(columns, headers) | bold);
-    lines.push_back(separator());
-    const std::size_t shown = std::min(rows.size(), limit);
-    for (std::size_t i = 0; i < shown; ++i) lines.push_back(tableRow(columns, rows[i]));
-    if (rows.size() > shown)
-        lines.push_back(text("... " + std::to_string(rows.size() - shown) + " more") | dim);
-    return vbox(std::move(lines));
-}
-
 Element headerBar(const Ui& ui) {
     return hbox({
         text(" StackDesk ") | bold | color(Color::Cyan),
@@ -2093,47 +2194,98 @@ Element metricCard(const std::string& label, const std::string& value,
     return card | border | flex;
 }
 
-Element overviewCatalog(const Ui& ui) {
-    std::vector<std::vector<std::string>> rows;
-    std::size_t shown = 0;
+struct OverviewStats {
+    long long copies = 0;
+    long long available = 0;
+    long long ready = 0;
+    long long waiting = 0;
+    long long openLoans = 0;
+    long long overdue = 0;
+};
+
+OverviewStats overviewStats(const Ui& ui) {
+    OverviewStats stats;
     for (const auto& item : ui.state.books) {
-        if (shown >= 5) break;
-        ++shown;
         const BookRow row = bookRow(ui.state, item.second);
-        std::string status = "All copies out";
-        if (row.available > 0) status = "Available";
-        else if (readyCount(item.second) > 0) status = "Held for pickup";
-        rows.push_back({row.title,
-                        std::to_string(row.available) + " / " + std::to_string(row.copies),
-                        status});
+        stats.copies += row.copies;
+        stats.available += row.available;
+        const int held = readyCount(item.second);
+        stats.ready += held;
+        stats.waiting += static_cast<long long>(item.second.holds.size()) - held;
     }
-    if (rows.empty()) return text("Add a book to start the catalog.") | dim;
-    return dataTable({{"Title", 21, false}, {"Copies", 8, true},
-                      {"Status", 14, false}}, rows, 5);
+    for (const Loan& loan : ui.state.loans) {
+        if (loan.closed) continue;
+        ++stats.openLoans;
+        if (loan.due < ui.state.day) ++stats.overdue;
+    }
+    return stats;
 }
 
-Element overviewPickup(const Ui& ui) {
-    const Book* chosen = nullptr;
-    for (const auto& item : ui.state.books) {
-        if (!item.second.holds.empty()) {
-            chosen = &item.second;
-            break;
-        }
+Element overviewMetricCard(const Ui& ui, int which, bool focused) {
+    const OverviewStats stats = overviewStats(ui);
+    const std::string overdueNote =
+        stats.overdue > 0 ? counted(stats.overdue, "overdue loan", "overdue loans")
+                          : "no overdue loans";
+    Element card;
+    if (which == 0)
+        card = metricCard("Catalog titles", std::to_string(ui.state.books.size()),
+                          counted(stats.copies, "copy", "copies") + " in the collection");
+    else if (which == 1)
+        card = metricCard("Available copies", std::to_string(stats.available),
+                          "on the shelf now",
+                          stats.available == 0 ? Color::Red : Color::Green);
+    else if (which == 2) {
+        Color overdueColor = Color::Default;
+        if (stats.overdue > 0) overdueColor = Color::Red;
+        card = metricCard("Active loans", std::to_string(stats.openLoans),
+                          overdueNote, Color::Cyan, overdueColor);
+    } else {
+        Color waitingColor = Color::Default;
+        if (stats.waiting > 0) waitingColor = Color::Magenta;
+        card = metricCard("Ready for pickup", std::to_string(stats.ready),
+                          counted(stats.waiting, "reader", "readers") + " waiting",
+                          stats.ready > 0 ? Color::Green : Color::Cyan,
+                          waitingColor);
     }
-    if (chosen == nullptr)
-        return text("No readers are waiting for a title.") | dim;
-    std::vector<std::vector<std::string>> rows;
-    int position = 0;
-    for (const Hold& hold : chosen->holds) {
-        ++position;
-        rows.push_back({std::to_string(position), readerNameOf(ui, hold.user),
-                        hold.ready ? "ready" : "waiting"});
-    }
-    Elements body;
-    body.push_back(text(bookTitleOf(ui, chosen->id)) | bold);
-    body.push_back(dataTable({{"#", 3, true}, {"Reader", 13, false},
-                              {"Status", 8, false}}, rows, 5));
-    return vbox(std::move(body));
+    if (focused) card |= inverted;
+    return card;
+}
+
+Element overviewCatalogRowElement(const Ui& ui, const EntryState& state) {
+    if (state.index < 0 ||
+        static_cast<std::size_t>(state.index) >= ui.overviewCatalogBooks.size())
+        return text(state.label);
+    const BookRow& row =
+        ui.overviewCatalogBooks[static_cast<std::size_t>(state.index)];
+    std::string status = "All copies out";
+    if (row.available > 0) status = "Available";
+    else if (row.waiting > 0) status = "Held for pickup";
+    const auto cell = [](const std::string& value, int width, bool right) {
+        return right
+                   ? text(tui::padLeft(shortText(value, static_cast<std::size_t>(width)), width))
+                   : text(tui::padRight(shortText(value, static_cast<std::size_t>(width)), width));
+    };
+    Element line = hbox({
+        text(state.active ? "> " : "  "),
+        cell(row.title, 21, false),
+        text("  "),
+        cell(std::to_string(row.available) + " / " + std::to_string(row.copies),
+             8, true),
+        text("  "),
+        cell(status, 14, false),
+    });
+    if (state.focused) line |= inverted;
+    return line;
+}
+
+Element overviewQueueRowElement(const Ui& ui, const EntryState& state) {
+    if (ui.overviewQueueLabels.empty()) return text(state.label);
+    Element line = hbox({
+        text(state.active ? "> " : "  "),
+        text(tui::padRight(shortText(state.label, 46), 46)),
+    });
+    if (state.focused) line |= inverted;
+    return line;
 }
 
 Element overviewPolicies(const Ui& ui) {
@@ -2156,90 +2308,243 @@ Element actionBar(const Component& actions) {
                  text(" (Shift + Down)") | color(Color::Yellow)});
 }
 
-Element overviewBody(const Ui& ui, const Component& actions) {
-    long long copies = 0;
-    long long available = 0;
-    long long ready = 0;
-    long long waiting = 0;
-    for (const auto& item : ui.state.books) {
-        const BookRow row = bookRow(ui.state, item.second);
-        copies += row.copies;
-        available += row.available;
-        const int held = readyCount(item.second);
-        ready += held;
-        waiting += static_cast<long long>(item.second.holds.size()) - held;
-    }
-    long long openLoans = 0;
-    long long overdue = 0;
-    for (const Loan& loan : ui.state.loans) {
-        if (loan.closed) continue;
-        ++openLoans;
-        if (loan.due < ui.state.day) ++overdue;
-    }
-    const std::string overdueNote =
-        overdue > 0 ? counted(overdue, "overdue loan", "overdue loans")
-                    : "no overdue loans";
-    Color availableColor = Color::Green;
-    if (available == 0) availableColor = Color::Red;
-    Color overdueColor = Color::Default;
-    if (overdue > 0) overdueColor = Color::Red;
-    Color readyColor = Color::Cyan;
-    if (ready > 0) readyColor = Color::Green;
-    Color waitingColor = Color::Default;
-    if (waiting > 0) waitingColor = Color::Magenta;
+Element overviewBody(Ui& ui, const Component& actions) {
     Elements body;
     body.push_back(hbox({
         text("Library overview") | bold | color(Color::Cyan),
         text("   check stock, manage loans and see who is next in line") | dim,
     }));
     body.push_back(separator());
-    // Two rows of two equal cards: the four metrics of the Web UI dashboard,
-    // arranged to fit a terminal width.
     body.push_back(hbox({
-        metricCard("Catalog titles", std::to_string(ui.state.books.size()),
-                   counted(copies, "copy", "copies") + " in the collection"),
-        metricCard("Available copies", std::to_string(available), "on the shelf now",
-                   availableColor),
+        ui.overviewCards[0]->Render(),
+        ui.overviewCards[1]->Render(),
     }));
     body.push_back(hbox({
-        metricCard("Active loans", std::to_string(openLoans), overdueNote,
-                   Color::Cyan, overdueColor),
-        metricCard("Ready for pickup", std::to_string(ready),
-                   counted(waiting, "reader", "readers") + " waiting",
-                   readyColor, waitingColor),
+        ui.overviewCards[2]->Render(),
+        ui.overviewCards[3]->Render(),
     }));
     body.push_back(separator());
+    const int totalQueues = static_cast<int>(ui.overviewQueueIds.size());
+    const int pages = totalQueues == 0 ? 0
+        : (totalQueues + kOverviewQueuePageSize - 1) / kOverviewQueuePageSize;
+    const int page = totalQueues == 0 ? 0
+        : ui.overviewQueuePageStart / kOverviewQueuePageSize + 1;
     body.push_back(hbox({
-        vbox({text("Catalog at a glance") | bold, separator(),
-              overviewCatalog(ui)}) | border | flex_grow_factor(3),
         vbox({
-            text("Pickup queue") | bold, separator(), overviewPickup(ui),
-            separator(), text("Loan policies") | bold, separator(),
+            text("Catalog at a glance") | bold,
+            text("Enter opens the title in Catalog") | dim,
+            separator(),
+            text("  " + tui::padRight("Title", 21) + "  " +
+                 tui::padLeft("Copies", 8) + "  " + tui::padRight("Status", 14)) |
+                bold,
+            ui.overviewCatalogMenu->Render(),
+        }) | border | flex_grow_factor(3),
+        vbox({
+            text("Pickup queue") | bold,
+            text("Page " + std::to_string(page) + "/" + std::to_string(pages) +
+                 " · " + std::to_string(totalQueues) + " titles with queues") | dim,
+            separator(),
+            ui.overviewPickupMenu->Render(),
+            text("PageUp/PageDown flips pages; Enter opens the title") | dim,
+            separator(),
+            text("Loan policies") | bold,
+            separator(),
             overviewPolicies(ui),
         }) | border | flex_grow_factor(2),
     }) | flex);
     body.push_back(separator());
     body.push_back(actionBar(actions));
+    body.push_back(text("←/→: panels    ↑/↓: rows    PageUp/PageDown: queue pages    "
+                        "Enter: open") | dim);
     return vbox(std::move(body)) | flex;
 }
 
 Component buildOverview(Ui& ui) {
     Ui* u = &ui;
     const auto admin = [u] { return u->role == Role::Admin; };
+    const auto cardOption = [u](int which) {
+        ButtonOption option;
+        option.transform = [u, which](const EntryState& state) {
+            return overviewMetricCard(*u, which, state.focused);
+        };
+        return option;
+    };
+    auto card0 = Button("Catalog titles", [u] { openCatalogPage(*u); },
+                        cardOption(0));
+    auto card1 = Button("Available copies", [u] { openCatalogPage(*u); },
+                        cardOption(1));
+    auto card2 = Button("Active loans", [u] { openCirculationPage(*u); },
+                        cardOption(2));
+    auto card3 = Button("Ready for pickup", [u] { openReservationsPage(*u); },
+                        cardOption(3));
+    ui.overviewCards = {card0, card1, card2, card3};
+    auto cardRow1 = Container::Horizontal({card0, card1});
+    auto cardRow2 = Container::Horizontal({card2, card3});
+
     auto newLoan = Button("New loan", [u] { openBorrowForm(*u, "", ""); },
                           boxButton());
     auto addBook = Maybe(Button("Add book", [u] { openAddBookForm(*u); },
                                 boxButton()), admin);
     auto addUser = Maybe(Button("Add user", [u] { openAddUserForm(*u); },
                                 boxButton()), admin);
-    auto openCatalog = Button("Open catalog", [u] { u->section = 1; },
+    auto openCatalog = Button("Open catalog", [u] { openCatalogPage(*u); },
                               boxButton());
-    auto openCirculation = Button("Open circulation", [u] { u->section = 3; },
+    auto openCirculation = Button("Open circulation", [u] { openCirculationPage(*u); },
                                   boxButton());
     auto actions = Container::Horizontal({newLoan, addBook, addUser,
                                           openCatalog, openCirculation});
     ui.pageActionStarts[0] = newLoan;
-    return Renderer(actions, [u, actions] { return overviewBody(*u, actions); });
+
+    MenuOption catalogOption = MenuOption::Vertical();
+    catalogOption.entries_option.transform = [u](const EntryState& state) {
+        return overviewCatalogRowElement(*u, state);
+    };
+    catalogOption.on_enter = [u] {
+        refreshOverview(*u);
+        if (u->overviewCatalogBooks.empty()) return;
+        const std::size_t index = static_cast<std::size_t>(clampTo(
+            u->overviewCatalogSelected, 0,
+            static_cast<int>(u->overviewCatalogBooks.size()) - 1));
+        openCatalogAt(*u, u->overviewCatalogBooks[index].id);
+    };
+    MenuOption queueOption = MenuOption::Vertical();
+    queueOption.entries_option.transform = [u](const EntryState& state) {
+        return overviewQueueRowElement(*u, state);
+    };
+    queueOption.on_enter = [u] {
+        refreshOverview(*u);
+        const int total = static_cast<int>(u->overviewQueueIds.size());
+        if (total == 0) return;
+        const int index = u->overviewQueuePageStart + u->overviewQueueSelected;
+        if (index < 0 || index >= total) return;
+        openReservationsAt(*u,
+                           u->overviewQueueIds[static_cast<std::size_t>(index)]);
+    };
+    Component catalogRaw =
+        Menu(&ui.overviewCatalogLabels, &ui.overviewCatalogSelected,
+             catalogOption);
+    Component queueRaw =
+        Menu(&ui.overviewQueueLabels, &ui.overviewQueueSelected, queueOption);
+    Component catalogMenu =
+        focusSwitch(catalogRaw,
+                    [queueRaw] { queueRaw->TakeFocus(); },
+                    [u] { u->overviewCards[2]->TakeFocus(); });
+    Component queueMenu =
+        focusSwitch(queueRaw, [actions] { actions->TakeFocus(); },
+                    [catalogRaw] { catalogRaw->TakeFocus(); });
+    ui.overviewCatalogMenu = catalogMenu;
+    ui.overviewPickupMenu = queueMenu;
+    Component panelRow = Container::Horizontal({catalogMenu, queueMenu});
+    Component bar = focusSwitch(actions, [u] { u->overviewCards[0]->TakeFocus(); },
+                                [queueMenu] { queueMenu->TakeFocus(); });
+    auto focus = Container::Vertical({cardRow1, cardRow2, panelRow, bar});
+
+    const auto queuePageCount = [u]() {
+        const int total = static_cast<int>(u->overviewQueueIds.size());
+        return (total + kOverviewQueuePageSize - 1) / kOverviewQueuePageSize;
+    };
+    auto navigation = CatchEvent(focus, [u, actions, catalogRaw, queueRaw,
+                                         card2, card3,
+                                         queuePageCount](Event event) {
+        const bool actionFocused = [&] {
+            const int count = actions->ChildCount();
+            for (int i = 0; i < count; ++i)
+                if (actions->ChildAt(i)->Focused()) return true;
+            return false;
+        }();
+        if (event == Event::ArrowRight && catalogRaw->Focused()) {
+            queueRaw->TakeFocus();
+            return true;
+        }
+        if (event == Event::ArrowLeft && queueRaw->Focused()) {
+            catalogRaw->TakeFocus();
+            return true;
+        }
+        if (event == Event::ArrowDown && (card2->Focused() || card3->Focused())) {
+            catalogRaw->TakeFocus();
+            return true;
+        }
+        if (event == Event::ArrowDown && catalogRaw->Focused()) {
+            if (u->overviewCatalogSelected + 1 >=
+                static_cast<int>(u->overviewCatalogBooks.size())) {
+                actions->TakeFocus();
+                return true;
+            }
+            return false;
+        }
+        if (event == Event::ArrowDown && queueRaw->Focused()) {
+            const int shown = static_cast<int>(u->overviewQueueLabels.size());
+            if (u->overviewQueueSelected + 1 < shown) return false;
+            const int total = static_cast<int>(u->overviewQueueIds.size());
+            if (u->overviewQueuePageStart + shown < total) {
+                u->overviewQueuePageStart += kOverviewQueuePageSize;
+                u->overviewQueueSelected = 0;
+                return true;
+            }
+            actions->TakeFocus();
+            return true;
+        }
+        if (event == Event::ArrowUp) {
+            if (actionFocused) {
+                refreshOverview(*u);
+                const int total = static_cast<int>(u->overviewQueueIds.size());
+                if (total > 0) {
+                    const int lastPage =
+                        ((total - 1) / kOverviewQueuePageSize) *
+                        kOverviewQueuePageSize;
+                    u->overviewQueuePageStart = lastPage;
+                    u->overviewQueueSelected =
+                        std::min(kOverviewQueuePageSize, total - lastPage) - 1;
+                    queueRaw->TakeFocus();
+                } else {
+                    catalogRaw->TakeFocus();
+                }
+                return true;
+            }
+            if (queueRaw->Focused()) {
+                if (u->overviewQueueSelected > 0) return false;
+                if (u->overviewQueuePageStart > 0) {
+                    u->overviewQueuePageStart =
+                        std::max(0, u->overviewQueuePageStart -
+                                        kOverviewQueuePageSize);
+                    u->overviewQueueSelected = kOverviewQueuePageSize - 1;
+                    return true;
+                }
+                catalogRaw->TakeFocus();
+                return true;
+            }
+            if (catalogRaw->Focused() && u->overviewCatalogSelected == 0) {
+                card3->TakeFocus();
+                return true;
+            }
+            return false;
+        }
+        if (event == Event::PageDown && queueRaw->Focused()) {
+            const int pages = queuePageCount();
+            const int page = u->overviewQueuePageStart /
+                             kOverviewQueuePageSize;
+            if (page + 1 < pages) {
+                u->overviewQueuePageStart += kOverviewQueuePageSize;
+                u->overviewQueueSelected = 0;
+                return true;
+            }
+            return false;
+        }
+        if (event == Event::PageUp && queueRaw->Focused()) {
+            if (u->overviewQueuePageStart > 0) {
+                u->overviewQueuePageStart =
+                    std::max(0, u->overviewQueuePageStart -
+                                    kOverviewQueuePageSize);
+                u->overviewQueueSelected = 0;
+                return true;
+            }
+            return false;
+        }
+        return false;
+    });
+    return Renderer(navigation,
+                    [u, actions] { refreshOverview(*u);
+                                   return overviewBody(*u, actions); });
 }
 
 Component buildCatalog(Ui& ui) {
@@ -3590,6 +3895,7 @@ Component buildHelp(Ui& ui) {
         body.push_back(text("Shift+Up         focus the page search box on list pages"));
         body.push_back(text("Shift+Left       jump back to the section menu"));
         body.push_back(text("Shift+Down       jump to the page action bar"));
+        body.push_back(text("Overview         ←/→ panels, ↑/↓ rows, PgUp/PgDn queue pages"));
         body.push_back(text("Tab / Shift-Tab  move between controls in the current panel"));
         body.push_back(text("Left / Right     move between the section menu and the panel"));
         body.push_back(text("Enter            open the highlighted section or press a button"));
