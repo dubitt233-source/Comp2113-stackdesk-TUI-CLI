@@ -1942,16 +1942,16 @@ void openReportDownload(Ui& ui) {
     std::string explanation;
     if (ui.reportTab == 0)
         explanation = "Download the loan history of " + user->name + " (" +
-                      user->id + ") as CSV. The file is written to the path below; " +
+                      user->id + ") as CSV. The file is written with this name; " +
                       "an existing file is refused.";
     else if (ui.reportTab == 1)
         explanation = "Download every loan record in the library as CSV. The file is " +
-                      std::string("written to the path below; an existing file is refused.");
+                      std::string("written with this name; an existing file is refused.");
     else
         explanation =
             "Download every catalog title with its copies, loans and waiting queue "
-            "as CSV. The file is written to the path below; an existing file is refused.";
-    openForm(ui, "Confirm download", {"File path"}, {reportDefaultPath(ui)},
+            "as CSV. The file is written with this name; an existing file is refused.";
+    openForm(ui, "Confirm download", {"File name"}, {reportDefaultPath(ui)},
              explanation,
              [u] {
                  const std::string path = trimText(u->formValues[0]);
