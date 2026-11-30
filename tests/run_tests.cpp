@@ -434,6 +434,10 @@ void testTuiFrame(const fs::path& folder) {
           "TUI overview frame has the selectable dashboard panels");
     check(overview.find("Page 1/1 · 1 title") != std::string::npos,
           "TUI overview pickup queue shows its page indicator");
+    const std::string tallOverview = app.renderTuiFrame(170, 44, 0);
+    check(tallOverview.find("Loan length and limits depend on the reader's tier") !=
+              std::string::npos,
+          "TUI overview explains the loan policies for newcomers");
     check(overview.find("(Shift + Left)") != std::string::npos,
           "TUI sidebar shows the Shift+Left hint");
     const std::size_t shiftLeftHint = overview.find("(Shift + Left)");

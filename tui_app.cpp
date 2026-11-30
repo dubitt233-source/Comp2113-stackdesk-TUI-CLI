@@ -2300,7 +2300,15 @@ Element overviewPolicies(const Ui& ui) {
                  std::to_string(policy.maxRenewals()) + " renewal(s)") | dim,
         });
     };
-    return vbox({row("STUDENT", student), row("FACULTY", faculty)});
+    return vbox({
+        row("STUDENT", student),
+        row("FACULTY", faculty),
+        text(""),
+        paragraph("Loan length and limits depend on the reader's tier; each renewal "
+                  "starts a fresh loan period. Overdue loans block new borrowing and "
+                  "renewals, and reserved books are held for pickup for three days.") |
+            dim,
+    });
 }
 
 // Bottom action bar with the Shift+Down hint pushed to the bottom-right corner.
