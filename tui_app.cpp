@@ -1202,7 +1202,10 @@ void openLoanAction(Ui& ui, const LoanRow* loan) {
     if (ui.role == Role::Admin)
         actions.push_back({"Delete record", [u, seq] { openDeleteLoanConfirm(*u, seq); }});
     if (actions.empty()) {
-        setStatus(ui, "This loan record is invalid; remove it from Circulation.", true);
+        if (loan->closed)
+            setStatus(ui, "Record deletion only available in Admin mode.", true);
+        else
+            setStatus(ui, "This loan record is invalid; remove it from Circulation.", true);
         return;
     }
     openRecordAction(ui, bookTitleOf(ui, book),
@@ -3320,6 +3323,9 @@ Component buildReports(Ui& ui) {
     auto actions = Container::Horizontal({downloadButton});
     ui.pageActionStarts[5] = downloadButton;
     MenuOption userOption = MenuOption::Vertical();
+    userOption.on_enter = [u] {
+        if (!u->reportUserRows.empty()) openReportDownload(*u);
+    };
     Component list = focusSwitch(Menu(&ui.reportUserLabels, &ui.reportUserSelected,
                                       userOption),
                                  [downloadButton] { downloadButton->TakeFocus(); },

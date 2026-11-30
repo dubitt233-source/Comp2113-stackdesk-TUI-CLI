@@ -254,3 +254,4 @@ pass and the build stays warning-free under `-Wall -Wextra -Wpedantic` with
 - "Remove the Remove Invalid button after proving date travel cannot create invalid records; keep the red Invalid labels, Return/Renew refusal and single Delete record, and add a randomized invariant test."
 - "Show the total copy count in the Reservations detail alongside Available/On loan/Waiting."
 - "Redesign Reports into Individual user / All users / Inventory preview tabs with a single Download confirmation form that explains the CSV and edits its path; add per-reader borrowed/renewals/returned/late-returned summaries."
+- "Make Enter on a Reports Individual user row open that reader download confirmation, and change the User-mode Returned record message to say deletion is Admin-only."
