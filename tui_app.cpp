@@ -246,7 +246,6 @@ struct Ui {
     Component holdMenu;
     Component catalogQueueMenu;
     Component holdQueueMenu;
-    std::array<Component, 4> overviewCards;
     Component overviewCatalogMenu;
     Component overviewPickupMenu;
     Component reportUserSearchInput;
@@ -1738,14 +1737,6 @@ void openCirculationPage(Ui& ui) {
     if (ui.content) ui.content->TakeFocus();
 }
 
-void openReservationsPage(Ui& ui) {
-    ui.section = 4;
-    ui.holdSearch.clear();
-    refreshHolds(ui);
-    if (ui.content) ui.content->TakeFocus();
-    if (ui.holdMenu) ui.holdMenu->TakeFocus();
-}
-
 // Enter on a Catalog row: the same actions as the Catalog buttons, for that book.
 void openBookActions(Ui& ui, const std::string& bookId) {
     Ui* u = &ui;
@@ -2221,7 +2212,7 @@ OverviewStats overviewStats(const Ui& ui) {
     return stats;
 }
 
-Element overviewMetricCard(const Ui& ui, int which, bool focused) {
+Element overviewMetricCard(const Ui& ui, int which) {
     const OverviewStats stats = overviewStats(ui);
     const std::string overdueNote =
         stats.overdue > 0 ? counted(stats.overdue, "overdue loan", "overdue loans")
@@ -2247,7 +2238,6 @@ Element overviewMetricCard(const Ui& ui, int which, bool focused) {
                           stats.ready > 0 ? Color::Green : Color::Cyan,
                           waitingColor);
     }
-    if (focused) card |= inverted;
     return card;
 }
 
@@ -2316,12 +2306,12 @@ Element overviewBody(Ui& ui, const Component& actions) {
     }));
     body.push_back(separator());
     body.push_back(hbox({
-        ui.overviewCards[0]->Render(),
-        ui.overviewCards[1]->Render(),
+        overviewMetricCard(ui, 0),
+        overviewMetricCard(ui, 1),
     }));
     body.push_back(hbox({
-        ui.overviewCards[2]->Render(),
-        ui.overviewCards[3]->Render(),
+        overviewMetricCard(ui, 2),
+        overviewMetricCard(ui, 3),
     }));
     body.push_back(separator());
     const int totalQueues = static_cast<int>(ui.overviewQueueIds.size());
@@ -2362,25 +2352,6 @@ Element overviewBody(Ui& ui, const Component& actions) {
 Component buildOverview(Ui& ui) {
     Ui* u = &ui;
     const auto admin = [u] { return u->role == Role::Admin; };
-    const auto cardOption = [u](int which) {
-        ButtonOption option;
-        option.transform = [u, which](const EntryState& state) {
-            return overviewMetricCard(*u, which, state.focused);
-        };
-        return option;
-    };
-    auto card0 = Button("Catalog titles", [u] { openCatalogPage(*u); },
-                        cardOption(0));
-    auto card1 = Button("Available copies", [u] { openCatalogPage(*u); },
-                        cardOption(1));
-    auto card2 = Button("Active loans", [u] { openCirculationPage(*u); },
-                        cardOption(2));
-    auto card3 = Button("Ready for pickup", [u] { openReservationsPage(*u); },
-                        cardOption(3));
-    ui.overviewCards = {card0, card1, card2, card3};
-    auto cardRow1 = Container::Horizontal({card0, card1});
-    auto cardRow2 = Container::Horizontal({card2, card3});
-
     auto newLoan = Button("New loan", [u] { openBorrowForm(*u, "", ""); },
                           boxButton());
     auto addBook = Maybe(Button("Add book", [u] { openAddBookForm(*u); },
@@ -2428,23 +2399,22 @@ Component buildOverview(Ui& ui) {
     Component catalogMenu =
         focusSwitch(catalogRaw,
                     [queueRaw] { queueRaw->TakeFocus(); },
-                    [u] { u->overviewCards[2]->TakeFocus(); });
+                    [actions] { actions->TakeFocus(); });
     Component queueMenu =
         focusSwitch(queueRaw, [actions] { actions->TakeFocus(); },
                     [catalogRaw] { catalogRaw->TakeFocus(); });
     ui.overviewCatalogMenu = catalogMenu;
     ui.overviewPickupMenu = queueMenu;
     Component panelRow = Container::Horizontal({catalogMenu, queueMenu});
-    Component bar = focusSwitch(actions, [u] { u->overviewCards[0]->TakeFocus(); },
+    Component bar = focusSwitch(actions, [catalogRaw] { catalogRaw->TakeFocus(); },
                                 [queueMenu] { queueMenu->TakeFocus(); });
-    auto focus = Container::Vertical({cardRow1, cardRow2, panelRow, bar});
+    auto focus = Container::Vertical({panelRow, bar});
 
     const auto queuePageCount = [u]() {
         const int total = static_cast<int>(u->overviewQueueIds.size());
         return (total + kOverviewQueuePageSize - 1) / kOverviewQueuePageSize;
     };
     auto navigation = CatchEvent(focus, [u, actions, catalogRaw, queueRaw,
-                                         card2, card3,
                                          queuePageCount](Event event) {
         const bool actionFocused = [&] {
             const int count = actions->ChildCount();
@@ -2457,10 +2427,6 @@ Component buildOverview(Ui& ui) {
             return true;
         }
         if (event == Event::ArrowLeft && queueRaw->Focused()) {
-            catalogRaw->TakeFocus();
-            return true;
-        }
-        if (event == Event::ArrowDown && (card2->Focused() || card3->Focused())) {
             catalogRaw->TakeFocus();
             return true;
         }
@@ -2511,10 +2477,6 @@ Component buildOverview(Ui& ui) {
                     return true;
                 }
                 catalogRaw->TakeFocus();
-                return true;
-            }
-            if (catalogRaw->Focused() && u->overviewCatalogSelected == 0) {
-                card3->TakeFocus();
                 return true;
             }
             return false;

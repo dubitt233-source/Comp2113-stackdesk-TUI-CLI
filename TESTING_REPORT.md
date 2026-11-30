@@ -266,7 +266,7 @@ navigation (a linear `Active`→`Recent`→`Returned`→search box→`Borrow`→
 walk, with `Left` reversing out to the section menu, `Left`/`Right` stepping out of the
 search box at its text edges, and `Up`/`Down` stepping into the records); the
 record search box filtering the current tab by book title, book id and reader name; the
-Overview dashboard traversal (metric cards, Catalog at a glance, paged Pickup queue) checked;
+Overview dashboard traversal (Catalog at a glance and paged Pickup queue) checked;
 Shift+Up shortcut focusing the search box on each list page; Shift+Left returning to the
 section menu from each page, including while the cursor is inside a search box; Shift+Down
 jumping to the first button of each page's action bar; the
