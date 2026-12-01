@@ -13,7 +13,8 @@ void seedDemoData(State& state) {
     addBook(state, "BK314", "Computer Systems", "Maya Patel",
             "From bits and memory to processes and the operating system.", 1);
     addBook(state, "BK410", "Algorithms in Practice", "Lena Torres",
-            "Greedy, divide and conquer, and dynamic programming patterns.", 2);
+            "Greedy, divide and conquer, and dynamic programming patterns.", 2,
+            21, false, true);
     addBook(state, "BK532", "Database Design", "Nora Bennett",
             "Relational modelling, normal forms and practical SQL.", 1);
     addBook(state, "BK645", "Operating Systems", "Ethan Cole",
@@ -21,11 +22,14 @@ void seedDemoData(State& state) {
     addBook(state, "BK708", "Software Engineering", "Priya Nair",
             "Requirements, testing, version control and team delivery.", 2);
     addBook(state, "BK816", "Discrete Mathematics", "Iris Feng",
-            "Sets, logic, proofs, relations and counting for computer science.", 1);
+            "Sets, logic, proofs, relations and counting for computer science.", 1,
+            14, false, true);
     addBook(state, "BK903", "Human-Computer Interaction", "Owen Park",
-            "Usability, interaction design, accessibility and evaluation.", 2);
+            "Usability, interaction design, accessibility and evaluation.", 2,
+            0, false, false);
     addBook(state, "BK950", "Compiler Construction", "Ruth Imani",
-            "Lexing, parsing, type checking and code generation.", 1);
+            "Lexing, parsing, type checking and code generation.", 1,
+            0, true, true);
     setTopics(state, "BK101", "c++, programming, beginner");
     setTopics(state, "BK202", "data structures, algorithms, programming");
     setTopics(state, "BK314", "computer architecture, systems");
@@ -46,36 +50,43 @@ void seedDemoData(State& state) {
     addUser(state, "F02", "Jordan Wong", "jordan@example.invalid", Tier::Faculty);
 
     // Active loans cover overdue, due-soon and healthy states.
-    const auto seedLoan = [&state](const std::string& book, const std::string& user,
-                                   Tier tier, Date issued, Date due, int renewals,
-                                   bool closed, Date returned) {
-        state.loans.push_back(
-            Loan{book, user, tier, issued, due, renewals, closed, returned});
+    Policies policies;
+    const auto seedLoan = [&state, &policies](const std::string& book,
+                                              const std::string& user, Tier tier,
+                                              Date issued, bool renewed,
+                                              Date renewedOn, bool closed,
+                                              Date returned) {
+        const LoanTerms terms =
+            termsAtCheckout(policies, tier, bookById(state, book));
+        const Date start = renewed ? renewedOn : issued;
+        state.loans.push_back(Loan{book, user, tier, issued,
+                                   start.plus(terms.periodDays), renewed ? 1 : 0,
+                                   closed, returned, terms, renewedOn, renewed});
     };
-    seedLoan("BK101", "S01", Tier::Student, today.plus(-12), today.plus(2), 0,
+    seedLoan("BK101", "S01", Tier::Student, today.plus(-12), false, Date(),
              false, Date());
-    seedLoan("BK202", "F01", Tier::Faculty, today.plus(-8), today.plus(20), 0,
+    seedLoan("BK202", "F01", Tier::Faculty, today.plus(-8), false, Date(),
              false, Date());
-    seedLoan("BK314", "S03", Tier::Student, today.plus(-40), today.plus(-26), 0,
+    seedLoan("BK314", "S03", Tier::Student, today.plus(-40), false, Date(),
              false, Date());
-    seedLoan("BK532", "S02", Tier::Student, today, today.plus(14), 0, false,
+    seedLoan("BK532", "S02", Tier::Student, today, false, Date(), false,
              Date());
-    seedLoan("BK645", "F02", Tier::Faculty, today.plus(-3), today.plus(25), 0,
+    seedLoan("BK645", "F02", Tier::Faculty, today.plus(-3), false, Date(),
              false, Date());
-    seedLoan("BK708", "S01", Tier::Student, today.plus(-12), today.plus(2), 0,
+    seedLoan("BK708", "S01", Tier::Student, today.plus(-12), false, Date(),
              false, Date());
-    seedLoan("BK903", "F02", Tier::Faculty, today.plus(-1), today.plus(27), 0,
+    seedLoan("BK903", "F02", Tier::Faculty, today.plus(-1), false, Date(),
              false, Date());
     // Closed history covers on-time returns, a renewed loan and late returns.
-    seedLoan("BK410", "S02", Tier::Student, today.plus(-60), today.plus(-46), 0,
+    seedLoan("BK410", "S02", Tier::Student, today.plus(-60), false, Date(),
              true, today.plus(-48));
-    seedLoan("BK410", "S03", Tier::Student, today.plus(-50), today.plus(-36), 0,
+    seedLoan("BK410", "S03", Tier::Student, today.plus(-50), false, Date(),
              true, today.plus(-30));
-    seedLoan("BK202", "S01", Tier::Student, today.plus(-66), today.plus(-52), 1,
-             true, today.plus(-52));
-    seedLoan("BK645", "F01", Tier::Faculty, today.plus(-49), today.plus(-21), 0,
+    seedLoan("BK202", "S01", Tier::Student, today.plus(-80), true,
+             today.plus(-66), true, today.plus(-52));
+    seedLoan("BK645", "F01", Tier::Faculty, today.plus(-49), false, Date(),
              true, today.plus(-18));
-    seedLoan("BK101", "F02", Tier::Faculty, today.plus(-104), today.plus(-76), 0,
+    seedLoan("BK101", "F02", Tier::Faculty, today.plus(-104), false, Date(),
              true, today.plus(-75));
 
     // BK532 has two waiting readers; BK816 has one ready pickup that expires

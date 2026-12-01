@@ -29,7 +29,7 @@ namespace desk {
 namespace {
 using namespace ftxui;
 
-constexpr int kMaxFields = 6;
+constexpr int kMaxFields = 10;
 constexpr int kSidebarWidth = 24;
 constexpr int kListWidth = 36;
 // How many rows a searchable field in a dialog shows at once. The full data set
@@ -56,6 +56,15 @@ std::string trimText(const std::string& text) {
     if (first == std::string::npos) return "";
     const std::size_t last = text.find_last_not_of(" \t\r\n");
     return text.substr(first, last - first + 1);
+}
+
+bool parseYesNo(const std::string& text) {
+    const std::string value = lowerAscii(trimText(text));
+    if (value == "y" || value == "yes" || value == "1" || value == "true")
+        return true;
+    if (value == "n" || value == "no" || value == "0" || value == "false")
+        return false;
+    throw std::runtime_error("enter Y or N");
 }
 
 int clampTo(int value, int low, int high) {
@@ -1519,16 +1528,20 @@ Component buildConfirm(Ui& ui) {
 void openAddBookForm(Ui& ui) {
     Ui* u = &ui;
     openForm(ui, "Add a book",
-             {"Book ID", "Title", "Author", "Brief", "Copies"},
-             {"", "", "", "", "1"},
-             "Book ID = 2 letters + 3 digits (e.g. BK101). Copies must be 1-9999.",
+             {"Book ID", "Title", "Author", "Brief", "Copies",
+              "Short loan (Y/N)", "Renewable (Y/N)", "Long limit (0=none)"},
+             {"", "", "", "", "1", "N", "Y", "0"},
+             "ID = 2 letters + 3 digits. Long limit is 0 or >=14 days; short loan is always 7 days.",
              [u] {
                  const std::string id = trimText(u->formValues[0]);
                  try {
                      requireBookIdFormat(id);
                      addBook(u->state, id, trimText(u->formValues[1]),
                              trimText(u->formValues[2]), trimText(u->formValues[3]),
-                             number(trimText(u->formValues[4]), 1, 9999));
+                             number(trimText(u->formValues[4]), 1, 9999),
+                             number(trimText(u->formValues[7]), 0, 9999),
+                             parseYesNo(u->formValues[5]),
+                             parseYesNo(u->formValues[6]));
                      afterChange(*u, "Added " + id);
                  } catch (const std::exception& error) {
                      u->formError = error.what();
@@ -1543,6 +1556,9 @@ void openEditBookForm(Ui& ui, const std::string& book) {
     std::string brief;
     std::string topics;
     std::string copies = "1";
+    std::string shortLoan = "N";
+    std::string renewable = "Y";
+    std::string longLimit = "0";
     const auto found = ui.state.books.find(book);
     if (found != ui.state.books.end()) {
         title = found->second.title;
@@ -1550,11 +1566,16 @@ void openEditBookForm(Ui& ui, const std::string& book) {
         brief = found->second.brief;
         topics = topicList(found->second.topics);
         copies = std::to_string(found->second.copies);
+        shortLoan = found->second.rules.shortLoan ? "Y" : "N";
+        renewable = found->second.rules.renewable ? "Y" : "N";
+        longLimit = std::to_string(found->second.rules.longLimit);
     }
     openForm(ui, "Edit a book",
-             {"Book ID", "Title", "Author", "Brief", "Topics", "Copies"},
-             {book, title, author, brief, topics, copies},
-             "Changing the Book ID moves the loan references too. ID = 2 letters + 3 digits.",
+             {"Book ID", "Title", "Author", "Brief", "Topics", "Copies",
+              "Short loan (Y/N)", "Renewable (Y/N)", "Long limit (0=none)"},
+             {book, title, author, brief, topics, copies, shortLoan, renewable,
+              longLimit},
+             "Changing the ID moves loan references. Long limit is 0 or >=14 days.",
              [u, book] {
                  const std::string newId = trimText(u->formValues[0]);
                  try {
@@ -1564,7 +1585,10 @@ void openEditBookForm(Ui& ui, const std::string& book) {
                                 trimText(u->formValues[2]),
                                 trimText(u->formValues[3]),
                                 number(trimText(u->formValues[5]), 1, 9999),
-                                u->formValues[4]);
+                                u->formValues[4],
+                                number(trimText(u->formValues[8]), 0, 9999),
+                                parseYesNo(u->formValues[6]),
+                                parseYesNo(u->formValues[7]));
                      afterChange(*u, "Updated " + newId);
                  } catch (const std::exception& error) {
                      u->formError = error.what();
@@ -2143,6 +2167,7 @@ Element catalogDetail(const Ui& ui, const BookRow* book) {
     body.push_back(waiting);
     body.push_back(text("Topics    " +
                         (book->topics.empty() ? std::string("(none)") : topicList(book->topics))));
+    body.push_back(text("Rules     " + titleRulesText(book->rules)));
     body.push_back(separator());
     body.push_back(text("Brief") | bold);
     body.push_back(paragraph(book->brief.empty() ? std::string("(no brief)") : book->brief) | dim);

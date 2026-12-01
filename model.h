@@ -11,12 +11,29 @@ namespace desk {
 using Words = std::vector<std::string>;
 // A ready offer sits at the front of a title's FIFO queue and carries an offer day.
 struct Hold { std::string user; bool ready; Date offered; };
+// Title-level lending rules. `longLimit == 0` means the reader tier's full
+// period; otherwise a limit of at least 14 days shortens it. Short loan uses a
+// fixed 7-day period for every tier.
+struct TitleRules {
+    int longLimit = 0;
+    bool shortLoan = false;
+    bool renewable = true;
+};
+// Effective terms copied into a loan at checkout. Later title edits only affect
+// new loans.
+struct LoanTerms {
+    int periodDays = 0;
+    int renewalWindowDays = 0;
+    int renewalLimit = 0;
+    bool renewable = true;
+};
 // `brief` is a short description shown in the catalog. `copies` is the total stock.
 struct Book {
     std::string id, title, author, brief;
     int copies;
     std::deque<Hold> holds;
     Words topics;
+    TitleRules rules;
 };
 // A reader is called a User throughout the terminal desk.
 struct User { std::string id, name, contact; Tier tier; };
@@ -24,6 +41,9 @@ struct User { std::string id, name, contact; Tier tier; };
 struct Loan {
     std::string book, user; Tier tier;
     Date issued, due; int renewals; bool closed; Date returned;
+    LoanTerms terms;
+    Date renewedOn;
+    bool renewed = false;
 };
 struct State {
     Date day;

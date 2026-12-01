@@ -40,6 +40,7 @@ bool latestActivityDate(const State& s, Date& latest) {
     };
     for (const Loan& loan : s.loans) {
         touch(loan.issued);
+        if (loan.renewed) touch(loan.renewedOn);
         if (loan.closed) touch(loan.returned);
     }
     for (const auto& item : s.books)

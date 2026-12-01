@@ -64,7 +64,7 @@ features and data.
 | Area | What it provides |
 | --- | --- |
 | Overview | Four static metric cards, searchable/Catalog-glance and paged Pickup queue panels, loan-policy explanation, quick actions, Refresh. Admin also gets **Reset demo data**. |
-| Catalog | Search by ID/title/author/topic; copies, available, on loan and queue counts; detail with brief, topics and FIFO queue; borrow/reserve; Admin add/edit/delete and topics. |
+| Catalog | Search by ID/title/author/topic; copies, available, on loan and queue counts; detail with brief, topics, title lending rules and FIFO queue; borrow/reserve; Admin add/edit/delete and topics. |
 | Users | Search readers; tier, open/overdue counts; reservations and loan history grouped into current/borrowed/past; borrow, return, renew; Admin add/edit/delete. |
 | Circulation | Active/Recent/Returned register with readable status, search, foldable Overdue/On loan groups, borrow/return/renew, Admin desk-date changes and loan-record deletion. |
 | Reservations | FIFO queues with position, ready pickup deadline and waiting state; join/cancel a reservation; joins promote the queue correctly. |
@@ -73,6 +73,13 @@ features and data.
 
 IDs are validated in both interfaces: Book IDs are **2 letters + 3 digits** (`BK101`);
 reader IDs are **1 letter + 2 digits** (`S01`).
+
+Each title has lending rules: **Short loan** (7-day period and 3-day renewal window for
+both tiers), an optional **long-loan limit** of 0 or at least 14 days, and a
+**renewable** flag. A checkout records the effective period, renewal window, renewal
+limit and renewable flag in the loan, so later title edits do not change existing loans.
+Renewal opens 3 days before due for Student and 7 days before due for Faculty; the
+short-loan window is always 3 days.
 
 ### Key bindings (TUI)
 
@@ -95,11 +102,11 @@ for confirmation. Every successful change is saved immediately.
 
 | Mandatory requirement | Where and how it is implemented |
 | --- | --- |
-| Non-syllabus C++ topic | **Runtime polymorphism + smart-pointer ownership**: `LoanPolicy` is an abstract base class with pure virtual `days()`, `maxLoans()` and `maxRenewals()`; `StudentPolicy`/`FacultyPolicy` override them; `Policies` owns them via `std::unique_ptr` (`policy.h`, `policy.cpp`). |
+| Non-syllabus C++ topic | **Runtime polymorphism + smart-pointer ownership**: `LoanPolicy` is an abstract base class with pure virtual `days()`, `maxLoans()`, `maxRenewals()` and `renewalWindowDays()`; `StudentPolicy`/`FacultyPolicy` override them; `Policies` owns them via `std::unique_ptr` (`policy.h`, `policy.cpp`). |
 | Second non-syllabus topic | **Header-only FTXUI** 7.0.3, vendored at `third_party/ftxui/ftxui_all.hpp`; `tui_app.cpp` defines `FTXUI_IMPLEMENTATION` in one translation unit and builds declarative component trees. |
 | Structured data | `std::map` for book/user lookup, `std::vector` for loans and report rows, `std::deque` for FIFO holds, `std::array` for UI fields. |
 | Dynamic memory | `std::unique_ptr<LoanPolicy>` members own heap objects and release them automatically; the base class has a virtual destructor. No manual `delete` is needed. |
-| File I/O | `storage.cpp` loads/saves a versioned `STACKDESK 2` text snapshot, validates records, writes through a draft and keeps a one-generation `.bak` backup. |
+| File I/O | `storage.cpp` loads/saves a versioned `STACKDESK 3` text snapshot (v1/v2 snapshots are still readable), validates title rules, loan terms and records, writes through a draft and keeps a one-generation `.bak` backup. |
 | Multi-file architecture | Headers `date.h`, `policy.h`, `model.h`, `storage.h`, `desk.h`, `tui.h`, `app.h`; implementations in matching `.cpp` files; `main.cpp` is the entry point. |
 | Modular functions and modes | Domain modules (`catalog`, `users`, `circulation`, `reservations`, `reports`) are independent of both UIs; the TUI (`tui_app.cpp`) and CLI (`app.cpp`, `app_cli.cpp`) call the same functions. User/Admin modes gate actions. |
 | Testability | Deterministic `--date`, `--seed`, `--frame`, `--frame-section`; pure domain functions and a headless test driver. |
@@ -118,25 +125,29 @@ third-party libraries are used.
 
 ## Demo data and reset
 
-`make demo` recreates `demo.db` and loads the data of ten titles, eight readers, seven open loans,
-five closed history loans, two waiting reservations and one ready pickup. Such data is used to showcase
-different book status (overdue, due-soon, renewed, late-return and ready-pickup states), demonstrating the logic behind.
-
-Admin can use **Reset demo data** on the Overview to replace a damaged snapshot with the
-same records at the current desk date. The old snapshot remains as `demo.db.bak`.
-`make demo` is the file-level equivalent and always recreates the fixed demo.
+`make demo` recreates `demo.db` and loads ten titles, eight readers, seven open loans,
+five closed history loans, two waiting reservations and one ready pickup. The data shows
+overdue, due-soon, renewed, late-return and ready-pickup states; BK950 is a short-loan
+title, BK903 is non-renewable, and BK816 has a 14-day limit. Admin can use **Reset demo
+data** on the Overview to replace a damaged snapshot with the same records at the current
+desk date; the old snapshot remains as `demo.db.bak`. `make demo` is the file-level
+equivalent and always recreates the fixed demo.
 
 ## Persistence
 
 ```text
-STACKDESK 2
+STACKDESK 3
 DATE 2026-11-01
-BOOK "BK101" "Practical C++" "Ana Reed" "A hands-on introduction." 2
+BOOK "BK101" "Practical C++" "Ana Reed" "A hands-on introduction." 2 0 0 1
 USER "S01" "Alex Chan" "alex@example.invalid" STUDENT
-LOAN "BK101" "S01" STUDENT 2026-11-01 2026-11-15 0 -
+LOAN "BK101" "S01" STUDENT 2026-11-01 2026-11-15 0 - 14 3 1 1 -
 HOLD "BK532" "S04" WAITING -
 END
 ```
+
+The last three `BOOK` fields are long-limit, short-loan and renewable flags. The five
+`LOAN` fields after the return date are the saved period, renewal window, renewal limit,
+renewable flag and last renewal date (`-` before the first renewal).
 
 Loading validates field counts, IDs, dates, foreign keys and stock, reporting the failing
 line. A missing primary with a backup present is refused. A lock directory prevents two

@@ -216,27 +216,27 @@ void testInvalidLoans() {
     const Date today = Date::parse("2026-01-10");
     check(loanIsInvalid(
               Loan{"B1", "S1", Tier::Student, today.plus(1), today.plus(15), 0,
-                   false, Date()},
+                   false, Date(), LoanTerms{14, 3, 1, true}, Date(), false},
               today),
           "a loan issued in the future is invalid");
     check(loanIsInvalid(
               Loan{"B1", "S1", Tier::Student, today, today.plus(-1), 0, false,
-                   Date()},
+                   Date(), LoanTerms{14, 3, 1, true}, Date(), false},
               today),
           "a due date before the issue date is invalid");
     check(loanIsInvalid(
               Loan{"B1", "S1", Tier::Student, today, today.plus(14), 0, true,
-                   today.plus(-1)},
+                   today.plus(-1), LoanTerms{14, 3, 1, true}, Date(), false},
               today),
           "a return before the issue date is invalid");
     check(loanIsInvalid(
               Loan{"B1", "S1", Tier::Student, today.plus(-5), today.plus(9), 0,
-                   true, today.plus(1)},
+                   true, today.plus(1), LoanTerms{14, 3, 1, true}, Date(), false},
               today),
           "a return recorded in the future is invalid");
     check(!loanIsInvalid(
               Loan{"B1", "S1", Tier::Student, today.plus(-20), today.plus(-6),
-                   0, true, today},
+                   0, true, today, LoanTerms{14, 3, 1, true}, Date(), false},
               today),
           "a late but chronological return is valid");
     State removed = sample();
@@ -307,12 +307,47 @@ void testRenewal() {
     State s = sample();
     Policies rules;
     borrowBook(s, rules, "B1", "S1");
-    s.day = Date::parse("2026-01-10");
+    s.day = Date::parse("2026-01-12");  // 3-day window opens for a 15 Jan due date
     renewLoan(s, rules, "B1", "S1");
     const Loan& l = s.loans[0];
-    check(l.renewals == 1 && l.issued.str() == "2026-01-10" && l.due.str() == "2026-01-24",
-          "renewal restarts one 14-day term");
-    expectThrow([&] { renewLoan(s, rules, "B1", "S1"); }, "student renewal limit is one");
+    check(l.renewals == 1 && l.issued.str() == "2026-01-01" &&
+              l.due.str() == "2026-01-26" && l.renewed &&
+              l.renewedOn.str() == "2026-01-12",
+          "renewal uses the window and preserves the issue date");
+    expectThrow([&] { renewLoan(s, rules, "B1", "S1"); },
+                "cannot renew twice on the same day");
+    s.day = Date::parse("2026-01-13");
+    expectThrow([&] { renewLoan(s, rules, "B1", "S1"); },
+                "student renewal limit is one");
+}
+
+void testTitleRules() {
+    State shortLoan = sample();
+    Policies rules;
+    shortLoan.books.at("B1").rules = TitleRules{0, true, true};
+    borrowBook(shortLoan, rules, "B1", "S1");
+    check(shortLoan.loans[0].due.str() == "2026-01-08",
+          "short loan is seven days for a student");
+    shortLoan.day = Date::parse("2026-01-04");
+    expectThrow([&] { renewLoan(shortLoan, rules, "B1", "S1"); },
+                "short-loan renewal window opens three days before due");
+    shortLoan.day = Date::parse("2026-01-05");
+    renewLoan(shortLoan, rules, "B1", "S1");
+    check(shortLoan.loans[0].due.str() == "2026-01-12",
+          "short-loan renewal uses the saved seven-day period");
+
+    State limited = sample();
+    limited.books.at("B2").rules = TitleRules{14, false, true};
+    borrowBook(limited, rules, "B2", "F1");
+    check(limited.loans[0].due.str() == "2026-01-15",
+          "title limit shortens a faculty loan to 14 days");
+
+    State frozen = sample();
+    frozen.books.at("B1").rules = TitleRules{0, false, false};
+    borrowBook(frozen, rules, "B1", "S1");
+    frozen.day = Date::parse("2026-01-12");
+    expectThrow([&] { renewLoan(frozen, rules, "B1", "S1"); },
+                "non-renewable title rejects renewal inside the window");
 }
 
 void testOverdue() {
@@ -361,7 +396,7 @@ void testStorage(const fs::path& folder) {
     {
         Storage storage(db);
         State s = storage.load(Date::parse("2026-01-01"));
-        addBook(s, "B1", "Stored", "Author", "Kept brief.", 2);
+        addBook(s, "B1", "Stored", "Author", "Kept brief.", 2, 14, false, true);
         addUser(s, "S1", "Reader", "r@example.invalid", Tier::Student);
         Policies rules;
         borrowBook(s, rules, "B1", "S1");
@@ -373,6 +408,10 @@ void testStorage(const fs::path& folder) {
         check(s.books.count("B1") == 1 && s.books.at("B1").brief == "Kept brief.", "brief round-trips");
         check(s.users.count("S1") == 1 && s.users.at("S1").tier == Tier::Student, "user round-trips");
         check(s.loans.size() == 1 && s.loans[0].user == "S1", "loan round-trips");
+        check(s.books.at("B1").rules.longLimit == 14 &&
+                  s.loans[0].terms.periodDays == 14 &&
+                  s.loans[0].terms.renewalWindowDays == 3,
+              "title rules and loan terms round-trip");
         check(s.users.at("S1").name == "Reader", "user name round-trips");
     }
 }
@@ -414,7 +453,7 @@ void testReports() {
     check(inventory.find("B2") != std::string::npos, "inventory lists a title");
     State stats = sample();
     borrowBook(stats, rules, "B1", "S1");
-    stats.day = Date::parse("2026-01-10");
+    stats.day = Date::parse("2026-01-12");
     renewLoan(stats, rules, "B1", "S1");
     stats.day = Date::parse("2026-01-30");
     returnBook(stats, "B1", "S1");
@@ -523,6 +562,9 @@ void testTuiFrame(const fs::path& folder) {
           "TUI catalog has an Add book button");
     check(catalog.find("Delete book") != std::string::npos,
           "TUI catalog has a Delete book button");
+    check(catalog.find("Rules") != std::string::npos &&
+              catalog.find("Long loan") != std::string::npos,
+          "TUI catalog detail shows title lending rules");
     check(catalog.find("Clear search") == std::string::npos &&
               catalog.find("Edit topics") == std::string::npos,
           "TUI catalog drops Clear search and Edit topics");
@@ -748,11 +790,13 @@ void testTuiInvalidLoans(const fs::path& folder) {
         addUser(s, "S02", "Reader Two", "two@example.invalid", Tier::Student);
         s.loans.push_back(Loan{"BK100", "S01", Tier::Student,
                                Date::parse("2026-01-05"),
-                               Date::parse("2026-01-19"), 0, false, Date()});
+                               Date::parse("2026-01-19"), 0, false, Date(),
+                               LoanTerms{14, 3, 1, true}, Date(), false});
         s.loans.push_back(Loan{"BK200", "S02", Tier::Student,
                                Date::parse("2025-12-20"),
                                Date::parse("2026-01-03"), 0, true,
-                               Date::parse("2026-01-05")});
+                               Date::parse("2026-01-05"),
+                               LoanTerms{14, 3, 1, true}, Date(), false});
         Storage storage(db.string());
         storage.save(s);
     }
@@ -800,6 +844,7 @@ int main() {
     testDateTravelInvariant();
     testLoanLimit();
     testRenewal();
+    testTitleRules();
     testOverdue();
     testReservations();
     testStorage(folder);

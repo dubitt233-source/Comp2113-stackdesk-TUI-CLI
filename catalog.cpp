@@ -16,6 +16,7 @@ BookRow bookRow(const State& s, const Book& b) {
     row.waiting = static_cast<int>(b.holds.size()) - ready;
     row.available = b.copies - onLoan - ready;
     row.topics = b.topics;
+    row.rules = b.rules;
     return row;
 }
 
@@ -40,8 +41,24 @@ std::vector<BookRow> listBooks(const State& s, const std::string& search) {
     return rows;
 }
 
+namespace {
+void validateTitleRules(int longLimit) {
+    require(longLimit == 0 || (longLimit >= 14 && longLimit <= 9999),
+            "long-loan limit must be 0 (no limit) or 14-9999 days");
+}
+}  // namespace
+
+std::string titleRulesText(const TitleRules& rules) {
+    std::string text = rules.shortLoan ? "Short loan (7 days)" : "Long loan";
+    if (!rules.shortLoan && rules.longLimit > 0)
+        text += " · limit " + std::to_string(rules.longLimit) + " days";
+    text += rules.renewable ? " · renewable" : " · not renewable";
+    return text;
+}
+
 void addBook(State& s, const std::string& id, const std::string& title,
-             const std::string& author, const std::string& brief, int copies) {
+             const std::string& author, const std::string& brief, int copies,
+             int longLimit, bool shortLoan, bool renewable) {
     validId(id);
     require(title.size() <= 160, "title must be at most 160 bytes");
     require(author.size() <= 160, "author must be at most 160 bytes");
@@ -49,24 +66,29 @@ void addBook(State& s, const std::string& id, const std::string& title,
     validText(title); validText(author);
     if (!brief.empty()) validText(brief);
     require(copies >= 1 && copies <= 9999, "copy count must be 1-9999");
+    validateTitleRules(longLimit);
     require(!s.books.count(id), "book ID already exists");
-    s.books.emplace(id, Book{id, title, author, brief, copies, {}, {}});
+    s.books.emplace(id, Book{id, title, author, brief, copies, {}, {},
+                             TitleRules{longLimit, shortLoan, renewable}});
 }
 
 void editBook(State& s, const std::string& id, const std::string& title,
-              const std::string& author, const std::string& brief, int copies) {
+              const std::string& author, const std::string& brief, int copies,
+              int longLimit, bool shortLoan, bool renewable) {
     Book& b = bookById(s, id);
     validText(title); validText(author);
     require(title.size() <= 160 && author.size() <= 160 && brief.size() <= 160,
             "text field must be at most 160 bytes");
     if (!brief.empty()) validText(brief);
     require(copies >= 1 && copies <= 9999, "copy count must be 1-9999");
+    validateTitleRules(longLimit);
     const int out = activeCopies(s, b.id);
     require(copies >= out + readyCount(b), "copy count would break an active loan or pickup promise");
     b.title = title;
     b.author = author;
     b.brief = brief;
     b.copies = copies;
+    b.rules = TitleRules{longLimit, shortLoan, renewable};
     offerCopies(b, out, s.day);
 }
 
@@ -81,7 +103,8 @@ void setTopics(State& s, const std::string& id, const std::string& topics) {
 void updateBook(State& s, const std::string& oldId, const std::string& newId,
                 const std::string& title, const std::string& author,
                 const std::string& brief, int copies,
-                const std::string& topics) {
+                const std::string& topics, int longLimit, bool shortLoan,
+                bool renewable) {
     Book& b = bookById(s, oldId);
     validText(title);
     validText(author);
@@ -89,16 +112,19 @@ void updateBook(State& s, const std::string& oldId, const std::string& newId,
             "text field must be at most 160 bytes");
     if (!brief.empty()) validText(brief);
     require(copies >= 1 && copies <= 9999, "copy count must be 1-9999");
+    validateTitleRules(longLimit);
     const int out = activeCopies(s, oldId);
     require(copies >= out + readyCount(b),
             "copy count would break an active loan or pickup promise");
     Words parsedTopics = parseTopics(topics);
+    const TitleRules parsedRules{longLimit, shortLoan, renewable};
     if (newId == oldId) {
         b.title = title;
         b.author = author;
         b.brief = brief;
         b.copies = copies;
         b.topics = std::move(parsedTopics);
+        b.rules = parsedRules;
         offerCopies(b, out, s.day);
         return;
     }
@@ -114,6 +140,7 @@ void updateBook(State& s, const std::string& oldId, const std::string& newId,
     moved.brief = brief;
     moved.copies = copies;
     moved.topics = std::move(parsedTopics);
+    moved.rules = parsedRules;
     Book& inserted = s.books.emplace(newId, std::move(moved)).first->second;
     offerCopies(inserted, out, s.day);
 }

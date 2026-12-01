@@ -81,17 +81,32 @@ void writeFile(const fs::path& p, const std::string& contents) {
     require(static_cast<bool>(out), "could not finish writing " + p.string());
 }
 void validate(const State& s) {
-    Policies rules;
     using Key = std::pair<std::string,std::string>;
     std::map<Key,std::vector<const Loan*>> byKey;
     std::map<std::string,int> active;
+    for (const auto& entry : s.books) {
+        const TitleRules& rules = entry.second.rules;
+        require(rules.longLimit == 0 ||
+                    (rules.longLimit >= 14 && rules.longLimit <= 9999),
+                "invalid long-loan limit");
+    }
     for (const Loan& l : s.loans) {
         require(s.books.count(l.book) && s.users.count(l.user), "loan references unknown record");
-        if (l.closed)
+        require(l.terms.periodDays >= 1 && l.terms.periodDays <= 9999 &&
+                    l.terms.renewalWindowDays >= 0 &&
+                    l.terms.renewalWindowDays <= 9999 &&
+                    l.terms.renewalLimit >= 0 && l.terms.renewalLimit <= 99,
+                "invalid loan terms");
+        require(l.renewals <= l.terms.renewalLimit, "loan renewal count contradicts terms");
+        const Date termStart = l.renewed ? l.renewedOn : l.issued;
+        require(!(l.due < termStart) && termStart.plus(l.terms.periodDays) == l.due,
+                "loan date contradicts its terms");
+        if (l.renewed) require(!(l.renewedOn < l.issued) && l.renewals >= 1,
+                               "invalid renewal date or count");
+        if (l.closed) {
             require(!(l.returned < l.issued), "invalid loan return date");
-        const LoanPolicy& p = rules.get(l.tier);
-        require(l.renewals <= p.maxRenewals() && l.issued.plus(p.days()) == l.due,
-                "loan date contradicts its policy");
+            if (l.renewed) require(!(l.returned < l.renewedOn), "return predates renewal");
+        }
         byKey[Key(l.book,l.user)].push_back(&l);
         if (!l.closed) ++active[l.book];
     }
@@ -134,15 +149,25 @@ void validate(const State& s) {
         require(free >= 0 && (!waitingSeen || free == 0), "stock contradicts loans or reservations");
     }
 }
-void readRow(State& s, const Words& w, bool hasBrief) {
+void readRow(State& s, const Words& w, int version) {
     require(!w.empty(), "empty record");
+    const bool hasBrief = version >= 2;
     if (w[0] == "BOOK") {
-        // Version 2 adds the brief field before the copy count.
-        require(w.size() == (hasBrief ? 6u : 5u), "bad book record length");
+        require(w.size() == (version >= 3 ? 9u : hasBrief ? 6u : 5u),
+                "bad book record length");
         validId(w[1]); validText(w[2]); validText(w[3]);
         const std::string brief = hasBrief ? w[4] : "";
         if (!brief.empty()) validText(brief);
-        Book b{w[1], w[2], w[3], brief, number(w[hasBrief ? 5 : 4], 1, 9999), {}, {}};
+        TitleRules rules;
+        if (version >= 3) {
+            rules.longLimit = number(w[6], 0, 9999);
+            require(w[7] == "0" || w[7] == "1", "invalid short-loan flag");
+            require(w[8] == "0" || w[8] == "1", "invalid renewable flag");
+            rules.shortLoan = w[7] == "1";
+            rules.renewable = w[8] == "1";
+        }
+        Book b{w[1], w[2], w[3], brief, number(w[hasBrief ? 5 : 4], 1, 9999),
+               {}, {}, rules};
         require(s.books.emplace(w[1], std::move(b)).second, "duplicate book");
     } else if (w[0] == "TOPICS") {
         require(w.size() == 3, "invalid book topics record");
@@ -156,10 +181,30 @@ void readRow(State& s, const Words& w, bool hasBrief) {
         User u{w[1], w[2], w[3], parseTier(w[4])};
         require(s.users.emplace(w[1], std::move(u)).second, "duplicate user");
     } else if (w[0] == "LOAN") {
-        require(w.size() == 8, "bad loan record length");
-        bool closed = w[7] != "-";
-        s.loans.push_back(Loan{w[1], w[2], parseTier(w[3]), Date::parse(w[4]), Date::parse(w[5]),
-                               number(w[6], 0, 2), closed, closed ? Date::parse(w[7]) : Date()});
+        if (version >= 3) {
+            require(w.size() == 13, "bad loan record length");
+            const bool closed = w[7] != "-";
+            require(w[11] == "0" || w[11] == "1", "invalid renewable flag");
+            const bool renewed = w[12] != "-";
+            LoanTerms terms{number(w[8], 1, 9999), number(w[9], 0, 9999),
+                            number(w[10], 0, 99), w[11] == "1"};
+            s.loans.push_back(Loan{w[1], w[2], parseTier(w[3]), Date::parse(w[4]),
+                                   Date::parse(w[5]), number(w[6], 0, 99), closed,
+                                   closed ? Date::parse(w[7]) : Date(), terms,
+                                   renewed ? Date::parse(w[12]) : Date(), renewed});
+        } else {
+            require(w.size() == 8, "bad loan record length");
+            Policies policies;
+            const Tier tier = parseTier(w[3]);
+            const LoanPolicy& policy = policies.get(tier);
+            const bool closed = w[7] != "-";
+            const LoanTerms terms{policy.days(), policy.renewalWindowDays(),
+                                  policy.maxRenewals(), true};
+            s.loans.push_back(Loan{w[1], w[2], tier, Date::parse(w[4]),
+                                   Date::parse(w[5]), number(w[6], 0, 99), closed,
+                                   closed ? Date::parse(w[7]) : Date(), terms,
+                                   Date(), false});
+        }
     } else if (w[0] == "HOLD") {
         require(w.size() == 5, "bad reservation record length");
         require(w[3] == "READY" || (w[3] == "WAITING" && w[4] == "-"), "invalid reservation status");
@@ -168,12 +213,15 @@ void readRow(State& s, const Words& w, bool hasBrief) {
     } else throw std::runtime_error("unknown record type " + w[0]);
 }
 std::string serialize(const State& s) {
-    // Version 2 always records the brief field so the format is unambiguous.
-    std::string out = "STACKDESK 2\nDATE " + s.day.str() + '\n';
+    // Version 3 stores title lending rules and the terms negotiated at checkout.
+    std::string out = "STACKDESK 3\nDATE " + s.day.str() + '\n';
     for (const auto& item : s.books) {
         const Book& b = item.second;
         out += "BOOK " + quote(b.id) + ' ' + quote(b.title) + ' ' + quote(b.author) + ' '
-            + quote(b.brief) + ' ' + std::to_string(b.copies) + '\n';
+            + quote(b.brief) + ' ' + std::to_string(b.copies) + ' '
+            + std::to_string(b.rules.longLimit) + ' '
+            + (b.rules.shortLoan ? "1" : "0") + ' '
+            + (b.rules.renewable ? "1" : "0") + '\n';
         if (!b.topics.empty())
             out += "TOPICS " + quote(b.id) + ' ' + quote(topicList(b.topics)) + '\n';
     }
@@ -185,7 +233,12 @@ std::string serialize(const State& s) {
     for (const Loan& l : s.loans) {
         out += "LOAN " + quote(l.book) + ' ' + quote(l.user) + ' ' + tierName(l.tier)
             + ' ' + l.issued.str() + ' ' + l.due.str() + ' ' + std::to_string(l.renewals)
-            + ' ' + (l.closed ? l.returned.str() : "-") + '\n';
+            + ' ' + (l.closed ? l.returned.str() : "-") + ' '
+            + std::to_string(l.terms.periodDays) + ' '
+            + std::to_string(l.terms.renewalWindowDays) + ' '
+            + std::to_string(l.terms.renewalLimit) + ' '
+            + (l.terms.renewable ? "1" : "0") + ' '
+            + (l.renewed ? l.renewedOn.str() : "-") + '\n';
     }
     for (const auto& item : s.books) {
         const Book& b = item.second;
@@ -252,8 +305,11 @@ State Storage::load(Date day) const {
     try {
         require(static_cast<bool>(std::getline(in, line)), "missing database header");
         const Words header = split(line);
-        const bool hasBrief = header == Words{"STACKDESK","2"};
-        require(hasBrief || header == Words{"STACKDESK","1"}, "unrecognised database header");
+        int version = 0;
+        if (header == Words{"STACKDESK","3"}) version = 3;
+        else if (header == Words{"STACKDESK","2"}) version = 2;
+        else if (header == Words{"STACKDESK","1"}) version = 1;
+        require(version != 0, "unrecognised database header");
         ++lineNo;
         require(static_cast<bool>(std::getline(in, line)), "missing database date");
         Words date = split(line);
@@ -266,7 +322,7 @@ State Storage::load(Date day) const {
             if (w.empty()) continue;
             require(!ended, "unexpected record after END");
             if (w == Words{"END"}) ended = true;
-            else readRow(s, w, hasBrief);
+            else readRow(s, w, version);
         }
         require(ended && in.eof() && !in.bad(), "snapshot is incomplete or unreadable");
         validate(s);

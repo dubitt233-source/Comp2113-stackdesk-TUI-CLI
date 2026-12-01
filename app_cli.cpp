@@ -18,6 +18,15 @@ std::string trim(const std::string& text) {
     return text.substr(first, last - first + 1);
 }
 
+bool parseYesNo(const std::string& text) {
+    const std::string value = lowerAscii(trim(text));
+    if (value == "y" || value == "yes" || value == "1" || value == "true")
+        return true;
+    if (value == "n" || value == "no" || value == "0" || value == "false")
+        return false;
+    throw std::runtime_error("enter Y or N");
+}
+
 void pressEnter() {
     std::string ignored;
     tui::readLine("Press Enter to continue.", ignored);
@@ -307,7 +316,8 @@ bool App::catalog() {
                 std::to_string(r.available) + " available",
             "On loan  : " + std::to_string(r.onLoan),
             "Waiting  : " + std::to_string(r.waiting),
-            "Topics   : " + (r.topics.empty() ? "(none)" : topicList(r.topics))
+            "Topics   : " + (r.topics.empty() ? "(none)" : topicList(r.topics)),
+            "Rules    : " + titleRulesText(r.rules)
         }) << '\n';
         const std::vector<HoldRow> queue = queueOf(state_, id);
         if (!queue.empty()) {
@@ -763,16 +773,20 @@ void App::reserveAction() {
 }
 
 void App::addBookAction() {
-    std::string id, title, author, brief, copies;
+    std::string id, title, author, brief, copies, shortLoan, renewable, longLimit;
     if (!tui::readLine("Book ID: ", id)) return;
     if (!tui::readLine("Title: ", title)) return;
     if (!tui::readLine("Author: ", author)) return;
     if (!tui::readLine("Brief (short description): ", brief)) return;
     if (!tui::readLine("Copies: ", copies)) return;
+    if (!tui::readLine("Short loan (Y/N): ", shortLoan)) return;
+    if (!tui::readLine("Renewable (Y/N): ", renewable)) return;
+    if (!tui::readLine("Long limit (0 = none, >=14): ", longLimit)) return;
     try {
         requireBookIdFormat(trim(id));
         addBook(state_, trim(id), trim(title), trim(author), brief,
-                number(trim(copies), 1, 9999));
+                number(trim(copies), 1, 9999), number(trim(longLimit), 0, 9999),
+                parseYesNo(shortLoan), parseYesNo(renewable));
         storage_.save(state_);
         std::cout << tui::paint("Added " + trim(id), tui::green) << '\n';
     } catch (const std::exception& error) {
@@ -786,15 +800,19 @@ void App::addBookAction() {
 void App::editBookAction() {
     std::string id;
     if (!chooseBook(id)) return;
-    std::string title, author, brief, copies;
+    std::string title, author, brief, copies, shortLoan, renewable, longLimit;
     if (!tui::readLine("New title: ", title)) return;
     if (!tui::readLine("New author: ", author)) return;
     if (!tui::readLine("New brief: ", brief)) return;
     if (!tui::readLine("New copy count: ", copies)) return;
+    if (!tui::readLine("Short loan (Y/N): ", shortLoan)) return;
+    if (!tui::readLine("Renewable (Y/N): ", renewable)) return;
+    if (!tui::readLine("Long limit (0 = none, >=14): ", longLimit)) return;
     try {
         requireBookIdFormat(id);
         editBook(state_, id, trim(title), trim(author), brief,
-                 number(trim(copies), 1, 9999));
+                 number(trim(copies), 1, 9999), number(trim(longLimit), 0, 9999),
+                 parseYesNo(shortLoan), parseYesNo(renewable));
         storage_.save(state_);
         std::cout << tui::paint("Updated " + id, tui::green) << '\n';
     } catch (const std::exception& error) {

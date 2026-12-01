@@ -13,6 +13,7 @@ struct BookRow {
     std::string id, title, author, brief;
     int copies, available, onLoan, waiting;
     Words topics;
+    TitleRules rules;
 };
 struct UserRow {
     std::string id, name, contact;
@@ -29,6 +30,9 @@ struct LoanRow {
     int daysLate;      // >0 when the loan is past due on the desk date
     std::string status; // On loan / Returned / Overdue wording
     int seq = 0;       // position in the loan log, to order same-day loans
+    LoanTerms terms;
+    Date renewedOn;
+    bool renewed = false;
 };
 struct HoldRow {
     int position;
@@ -46,15 +50,21 @@ struct UserSummaryRow {
 std::vector<BookRow> listBooks(const State& s, const std::string& search);
 BookRow bookRow(const State& s, const Book& b);
 void addBook(State& s, const std::string& id, const std::string& title,
-             const std::string& author, const std::string& brief, int copies);
+             const std::string& author, const std::string& brief, int copies,
+             int longLimit = 0, bool shortLoan = false, bool renewable = true);
 void editBook(State& s, const std::string& id, const std::string& title,
-              const std::string& author, const std::string& brief, int copies);
+              const std::string& author, const std::string& brief, int copies,
+              int longLimit = 0, bool shortLoan = false, bool renewable = true);
 void setTopics(State& s, const std::string& id, const std::string& topics);
 void updateBook(State& s, const std::string& oldId, const std::string& newId,
                 const std::string& title, const std::string& author,
                 const std::string& brief, int copies,
-                const std::string& topics);
+                const std::string& topics, int longLimit = 0,
+                bool shortLoan = false, bool renewable = true);
 void deleteBook(State& s, const std::string& id);
+std::string titleRulesText(const TitleRules& rules);
+// Effective period/window/limit for a new checkout of this title.
+LoanTerms termsAtCheckout(const Policies& rules, Tier tier, const Book& book);
 
 // Users.
 std::vector<UserRow> listUsers(const State& s, const std::string& search);

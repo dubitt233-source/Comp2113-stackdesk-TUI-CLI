@@ -24,11 +24,31 @@ LoanRow loanRow(const State& s, const Loan& l) {
     row.renewals = l.renewals;
     row.closed = l.closed;
     row.returned = l.returned;
+    row.terms = l.terms;
+    row.renewedOn = l.renewedOn;
+    row.renewed = l.renewed;
     row.daysLate = l.closed ? 0 : std::max(0, s.day - l.due);
     row.status = statusOf(s, l);
     return row;
 }
 }
+LoanTerms termsAtCheckout(const Policies& rules, Tier tier, const Book& book) {
+    const LoanPolicy& policy = rules.get(tier);
+    LoanTerms terms;
+    terms.periodDays = policy.days();
+    terms.renewalWindowDays = policy.renewalWindowDays();
+    terms.renewalLimit = policy.maxRenewals();
+    terms.renewable = book.rules.renewable;
+    if (book.rules.shortLoan) {
+        terms.periodDays = 7;
+        terms.renewalWindowDays = 3;
+    } else if (book.rules.longLimit > 0 &&
+               book.rules.longLimit < terms.periodDays) {
+        terms.periodDays = book.rules.longLimit;
+    }
+    return terms;
+}
+
 void borrowBook(State& s, const Policies& rules, const std::string& bookId,
                 const std::string& userId) {
     Book& b = bookById(s, bookId);
@@ -49,8 +69,10 @@ void borrowBook(State& s, const Policies& rules, const std::string& bookId,
         require(hold->ready, "user is still waiting in the queue");
         b.holds.erase(hold);
     }
-    const Date due = s.day.plus(p.days());
-    s.loans.push_back(Loan{b.id, u.id, u.tier, s.day, due, 0, false, Date()});
+    const LoanTerms terms = termsAtCheckout(rules, u.tier, b);
+    const Date due = s.day.plus(terms.periodDays);
+    s.loans.push_back(Loan{b.id, u.id, u.tier, s.day, due, 0, false, Date(),
+                           terms, Date(), false});
 }
 
 void returnBook(State& s, const std::string& bookId, const std::string& userId) {
@@ -62,6 +84,9 @@ void returnBook(State& s, const std::string& bookId, const std::string& userId) 
     require(current != s.loans.end(), "no open loan for this book and user");
     require(!(s.day < current->issued),
             "loan is dated after the desk date; move the date forward or remove the invalid record");
+    if (current->renewed)
+        require(!(s.day < current->renewedOn),
+                "loan is dated after its last renewal; move the date forward");
     current->closed = true;
     current->returned = s.day;
     // Move the closed loan to the end so return order stays in the snapshot.
@@ -73,6 +98,7 @@ void returnBook(State& s, const std::string& bookId, const std::string& userId) 
 
 void renewLoan(State& s, const Policies& rules, const std::string& bookId,
                const std::string& userId) {
+    (void)rules;  // active loans keep the terms captured at checkout
     Book& b = bookById(s, bookId);
     userById(s, userId);
     auto current = std::find_if(s.loans.begin(), s.loans.end(), [&](const Loan& l){
@@ -81,15 +107,26 @@ void renewLoan(State& s, const Policies& rules, const std::string& bookId,
     require(current != s.loans.end(), "no open loan for this book and user");
     require(!(s.day < current->issued),
             "loan is dated after the desk date; move the date forward or remove the invalid record");
+    if (current->renewed)
+        require(!(s.day < current->renewedOn),
+                "loan is dated after its last renewal; move the date forward");
     require(!hasOverdue(s, userId), "return overdue loans first");
     require(b.holds.empty(), "another user has reserved this title");
-    const LoanPolicy& p = rules.get(current->tier);
-    require(current->renewals < p.maxRenewals(), "renewal limit reached");
+    require(current->terms.renewable, "this loan does not allow renewal");
+    require(current->renewals < current->terms.renewalLimit,
+            "renewal limit reached");
+    require(!current->renewed || !(current->renewedOn == s.day),
+            "this loan was already renewed today");
+    const int daysUntilDue = current->due - s.day;
+    require(daysUntilDue <= current->terms.renewalWindowDays,
+            "renewal opens on " +
+                current->due.plus(-current->terms.renewalWindowDays).str());
+    const Date newDue = s.day.plus(current->terms.periodDays);
+    require(current->due < newDue, "renewal would not extend the due date");
+    current->due = newDue;
+    current->renewedOn = s.day;
+    current->renewed = true;
     ++current->renewals;
-    // A renewal restarts one full term from the desk date. The span stays fixed
-    // to the tier (14 student / 28 faculty), regardless of renewal count.
-    current->issued = s.day;
-    current->due = s.day.plus(p.days());
 }
 
 std::vector<LoanRow> userHistory(const State& s, const std::string& userId) {
@@ -150,18 +187,19 @@ void deleteLoan(State& s, std::size_t index) {
 }
 
 bool loanIsInvalid(const Loan& loan, Date today) {
-    if (today < loan.issued) return true;              // borrow/renew in the future
-    if (loan.due < loan.issued) return true;           // due before it was issued
+    if (today < loan.issued) return true;              // borrow in the future
+    if (loan.renewed && today < loan.renewedOn) return true;  // renewal in future
+    if (loan.due < (loan.renewed ? loan.renewedOn : loan.issued)) return true;
     if (!loan.closed) return false;
-    if (loan.returned < loan.issued) return true;      // returned before it was issued
-    return today < loan.returned;                      // return recorded in the future
+    if (loan.returned < loan.issued) return true;
+    if (loan.renewed && loan.returned < loan.renewedOn) return true;
+    return today < loan.returned;
 }
 
 bool loanIsInvalid(const LoanRow& row, Date today) {
-    if (today < row.issued) return true;
-    if (row.due < row.issued) return true;
-    if (!row.closed) return false;
-    if (row.returned < row.issued) return true;
-    return today < row.returned;
+    return loanIsInvalid(
+        Loan{row.book, row.user, row.tier, row.issued, row.due, row.renewals,
+             row.closed, row.returned, row.terms, row.renewedOn, row.renewed},
+        today);
 }
 }

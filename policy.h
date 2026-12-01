@@ -14,6 +14,8 @@ public:
     virtual int days() const = 0;
     virtual int maxLoans() const = 0;
     virtual int maxRenewals() const = 0;
+    // Opening day of the renewal window, counted back from the due date.
+    virtual int renewalWindowDays() const = 0;
 };
 // Owns both concrete policies through unique_ptr so no manual delete is needed.
 class Policies {

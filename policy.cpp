@@ -9,12 +9,14 @@ public:
     int days() const override { return 14; }
     int maxLoans() const override { return 3; }
     int maxRenewals() const override { return 1; }
+    int renewalWindowDays() const override { return 3; }
 };
 class FacultyPolicy : public LoanPolicy {
 public:
     int days() const override { return 28; }
     int maxLoans() const override { return 5; }
     int maxRenewals() const override { return 2; }
+    int renewalWindowDays() const override { return 7; }
 };
 }
 Tier parseTier(const std::string& text) {

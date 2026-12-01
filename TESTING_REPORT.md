@@ -26,7 +26,7 @@ repeatability for manual checks. `make test` prints only failures and the final 
 | Catalog | Add, duplicate ID, edit fields/ID/copies, topics, delete | Valid edits persist; duplicate/invalid stock/active loan refused; rename moves loans and holds | Matches | PASS |
 | Users | Add, duplicate ID, edit tier/name, delete | Valid edits persist; duplicate or user with active loan/hold refused | Matches | PASS |
 | Borrow/return | Available copy, queued user, overdue user, loan limit | Borrow and return succeed only under the rules; return promotes the queue head | Matches | PASS |
-| Renewal | Within/at limit; title with a queue | Term restarts; limit and queue block renewal | Matches | PASS |
+| Renewal and title rules | Within/at limit; short loan; long limit; non-renewable; title with a queue | Window/limit/queue/rules block or allow correctly; saved terms preserve the issue date and are used after restart | Matches | PASS |
 | Overdue boundary | Due date before desk date | New borrowing and renewal refused; status correct | Matches | PASS |
 | Reservations | FIFO join, duplicate, cancel, pickup expiry | Order preserved; offer expires after three days and moves on | Matches | PASS |
 | Persistence | Save/load, `.bak`, corrupted line, missing primary, stale lock | Round-trip and backup work; invalid data refused; stale lock recovered | Matches | PASS |
@@ -39,6 +39,8 @@ repeatability for manual checks. `make test` prints only failures and the final 
 - Leap day, impossible dates, date-floor violations and future-dated loans.
 - Zero/edge copy counts, duplicate IDs, empty text and over-long fields.
 - At/over loan and renewal limits; overdue users; queue head not yet `ready`.
+- Short loan (7 days), long-loan limit (>=14), non-renewable titles, renewal window and
+  same-day repeat; saved loan terms survive reload.
 - Pickup offer exactly at expiry; desk date moving forward and back.
 - Malformed snapshot lines, wrong field counts, unknown foreign keys, stock
   contradictions, existing CSV file and a lock owned by a live process.
@@ -66,11 +68,11 @@ and labels.
 ```text
 $ make test
 StackDesk tests
-148 passed, 0 failed
+156 passed, 0 failed
 ```
 
 The suite is warning-free under
 `-std=c++17 -pedantic-errors -I. -O2 -Wall -Wextra -Wpedantic` on Ubuntu 24.04 with
-g++ 13.3.0. The same 148 assertions pass on Windows/MinGW g++ 15.2.0, where only the
+g++ 13.3.0. The same 156 assertions pass on Windows/MinGW g++ 15.2.0, where only the
 FTXUI translation unit relaxes `-pedantic-errors` for the vendored header's `NOMINMAX`
 redefinition.
