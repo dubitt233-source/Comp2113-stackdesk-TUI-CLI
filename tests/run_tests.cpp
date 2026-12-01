@@ -17,8 +17,12 @@ int passed = 0;
 int failed = 0;
 
 void check(bool ok, const std::string& what) {
-    if (ok) { ++passed; std::cout << "PASS " << what << '\n'; }
-    else { ++failed; std::cout << "FAIL " << what << '\n'; }
+    if (ok) {
+        ++passed;
+    } else {
+        ++failed;
+        std::cout << "FAIL " << what << '\n';
+    }
 }
 
 // Strip ANSI SGR sequences so assertions can check the text of a styled frame.
@@ -40,7 +44,7 @@ std::string plainText(const std::string& text) {
 template <class Fn>
 void expectThrow(Fn fn, const std::string& what) {
     try { fn(); ++failed; std::cout << "FAIL " << what << " (no exception)\n"; }
-    catch (const std::exception&) { ++passed; std::cout << "PASS " << what << '\n'; }
+    catch (const std::exception&) { ++passed; }
 }
 
 // Build a small desk with two books and two users for the rule tests.
@@ -784,8 +788,7 @@ int main() {
     fs::remove_all(folder, ignored);
     fs::create_directories(folder);
 
-    std::cout << "StackDesk test suite\n";
-    std::cout << "--------------------\n";
+    std::cout << "StackDesk tests\n";
     testDates();
     testPolicy();
     testCatalog();
@@ -813,6 +816,6 @@ int main() {
     testTuiInvalidLoans(folder);
 
     fs::remove_all(folder, ignored);
-    std::cout << "--------------------\n" << passed << " passed, " << failed << " failed\n";
+    std::cout << passed << " passed, " << failed << " failed\n";
     return failed == 0 ? 0 : 1;
 }
