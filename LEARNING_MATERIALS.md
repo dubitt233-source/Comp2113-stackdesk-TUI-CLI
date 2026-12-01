@@ -1,6 +1,6 @@
 # Learning Materials
 
-Two advanced topics are used in StackDesk: **runtime polymorphism with smart-pointer
+For the non-syllabus C++ topic we used two advanced topics in StackDesk: **runtime polymorphism with smart-pointer
 ownership**, and **a vendored header-only terminal UI library (FTXUI)**. Both are
 integrated in the working program, not isolated examples.
 

@@ -15,11 +15,11 @@ Two modes control the available actions; no login is required:
 
 | Member | Student ID | Main area |
 | --- | --- | --- |
-| Kevin | _to fill_ | Catalog (`catalog.cpp`) |
-| William Shi | _to fill_ | Users (`users.cpp`) |
-| Eunice | _to fill_ | Circulation and policies (`circulation.cpp`, `policy.cpp`) |
-| _to fill_ | _to fill_ | Reservations and reports (`reservations.cpp`, `reports.cpp`) |
-| Chen Xuan Tao | 3036472431 | TUI, persistence, integration, tests (`tui_app.cpp`, `app_cli.cpp`, `storage.cpp`) |
+| Kevin | _to fill_ | Base program and initial versions of several `.cpp` files |
+| William Shi | _to fill_ | Initial feature brainstorming |
+| Eunice | _to fill_ | _to fill_ |
+| _to fill_ | _to fill_ | _to fill_ |
+| Toddy (Chen Xuan Tao) | 3036472431 | TUI, integration, finalization and testing |
 
 > **Before submission:** replace every `_to fill_` with the correct name and student ID.
 
@@ -32,7 +32,8 @@ package installation, root access, or network is required.
 git clone <repository-url>
 cd "Stackdesk in Terminal"      # the directory containing Makefile
 make
-./stackdesk
+./stackdesk                     # the TUI version (Recommended!)
+./stackdesk --cli               # the CLI version (Use it if TUI version cannot be opened)
 ```
 
 Useful commands and options:
@@ -103,7 +104,7 @@ for confirmation. Every successful change is saved immediately.
 | Modular functions and modes | Domain modules (`catalog`, `users`, `circulation`, `reservations`, `reports`) are independent of both UIs; the TUI (`tui_app.cpp`) and CLI (`app.cpp`, `app_cli.cpp`) call the same functions. User/Admin modes gate actions. |
 | Testability | Deterministic `--date`, `--seed`, `--frame`, `--frame-section`; pure domain functions and a headless test driver. |
 
-## Third-party library
+## Third-party library (Header-only)
 
 | Property | Value |
 | --- | --- |
@@ -117,9 +118,9 @@ third-party libraries are used.
 
 ## Demo data and reset
 
-`make demo` recreates `demo.db` and seeds ten titles, eight readers, seven open loans,
-five closed history loans, two waiting reservations and one ready pickup. The data
-demonstrates overdue, due-soon, renewed, late-return and ready-pickup states.
+`make demo` recreates `demo.db` and loads the data of ten titles, eight readers, seven open loans,
+five closed history loans, two waiting reservations and one ready pickup. Such data is used to showcase
+different book status (overdue, due-soon, renewed, late-return and ready-pickup states), demonstrating the logic behind.
 
 Admin can use **Reset demo data** on the Overview to replace a damaged snapshot with the
 same records at the current desk date. The old snapshot remains as `demo.db.bak`.
