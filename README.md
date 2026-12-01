@@ -29,7 +29,7 @@ Requirements: Linux with `g++` (C++17 or newer) and `make`. FTXUI is vendored, s
 package installation, root access, or network is required.
 
 ```bash
-git clone <repository-url>
+git clone https://github.com/dubitt233-source/Comp2113-stackdesk-TUI-CLI.git
 cd "Comp2113-stackdesk-TUI-CLI"      # the directory containing Makefile
 make
 ./stackdesk                     # the TUI version (Recommended!)
