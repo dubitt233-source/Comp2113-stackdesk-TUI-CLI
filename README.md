@@ -30,7 +30,7 @@ package installation, root access, or network is required.
 
 ```bash
 git clone <repository-url>
-cd "Stackdesk in Terminal"      # the directory containing Makefile
+cd "Comp2113-stackdesk-TUI-CLI"      # the directory containing Makefile
 make
 ./stackdesk                     # the TUI version (Recommended!)
 ./stackdesk --cli               # the CLI version (Use it if TUI version cannot be opened)
