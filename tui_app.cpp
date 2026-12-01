@@ -1156,12 +1156,18 @@ void openBorrowForm(Ui& ui, const std::string& book,
                  const std::string userId = trimText(u->formValues[1]);
                  std::vector<std::string> lines = bookReaderLines(*u, bookId, userId);
                  const auto reader = u->state.users.find(userId);
-                 if (reader != u->state.users.end()) {
-                     const LoanPolicy& policy = u->rules.get(reader->second.tier);
+                 const auto title = u->state.books.find(bookId);
+                 if (reader != u->state.users.end() &&
+                     title != u->state.books.end()) {
+                     const LoanTerms terms =
+                         termsAtCheckout(u->rules, reader->second.tier,
+                                         title->second);
                      lines.push_back("Borrowed  " + u->state.day.str());
                      lines.push_back("Due       " +
-                                     u->state.day.plus(policy.days()).str() + "  (" +
-                                     counted(policy.days(), "day", "days") + ")");
+                                     u->state.day.plus(terms.periodDays).str() +
+                                     "  (" +
+                                     counted(terms.periodDays, "day", "days") +
+                                     ")");
                  } else {
                      lines.push_back("Confirm will report any unknown book or reader.");
                  }
@@ -1225,12 +1231,14 @@ void openRenewForm(Ui& ui, const std::string& book, const std::string& user) {
                      const auto reader = u->state.users.find(userId);
                      lines.push_back("Current   due " + loan->due.str());
                      if (reader != u->state.users.end()) {
-                         const LoanPolicy& policy = u->rules.get(reader->second.tier);
                          lines.push_back("New due   " +
-                                         u->state.day.plus(policy.days()).str() + "  (" +
-                                         counted(policy.days(), "day", "days") + ")");
-                         lines.push_back("Renewal   " + std::to_string(loan->renewals + 1) +
-                                         " of " + std::to_string(policy.maxRenewals() + 1));
+                                         u->state.day.plus(loan->terms.periodDays).str() +
+                                         "  (" +
+                                         counted(loan->terms.periodDays, "day", "days") +
+                                         ")");
+                         lines.push_back("Renewal   " +
+                                         std::to_string(loan->renewals + 1) + " of " +
+                                         std::to_string(loan->terms.renewalLimit));
                      }
                  }
                  askConfirm(*u, "Confirm renewal", std::move(lines), [u, bookId, userId] {
