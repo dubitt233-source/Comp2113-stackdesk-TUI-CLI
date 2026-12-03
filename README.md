@@ -65,7 +65,7 @@ make
 
 ```bash
 make demo
-``
+```
 
 `make demo` recreates `demo.db` with the fixed demonstration data and starts the TUI.
 After quitting, continue with the same data using:
