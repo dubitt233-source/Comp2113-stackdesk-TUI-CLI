@@ -53,27 +53,63 @@ is nevertheless the project’s primary interface.
 Requirements: Linux with `g++` (C++17 or newer) and `make`. FTXUI is vendored, so no
 package installation, root access, or network is required.
 
+Clone and compile:
+
 ```bash
 git clone https://github.com/dubitt233-source/Comp2113-stackdesk-TUI-CLI.git
-cd "Comp2113-stackdesk-TUI-CLI"      # the directory containing Makefile
+cd "Comp2113-stackdesk-TUI-CLI"
 make
-./stackdesk                     # TUI — the intended showcase
-./stackdesk --cli               # complete CLI fallback for limited terminals
 ```
 
-Useful commands and options:
+### Run the TUI with demo data (recommended)
 
 ```bash
-make demo                 # recreate demo.db and start the demo (User mode)
-make test                 # compile and run the C++ test suite
-make frame                # print one deterministic TUI frame
-make clean                # remove build/, binary and demo database
-./stackdesk --cli         # force the line-based menu
-./stackdesk --db my.db    # choose a snapshot file
-./stackdesk --seed        # seed a new empty database
-./stackdesk --frame 100x30 --frame-section catalog   # headless frame
-./stackdesk --help
+make demo
+``
+
+`make demo` recreates `demo.db` with the fixed demonstration data and starts the TUI.
+After quitting, continue with the same data using:
+
+```bash
+./stackdesk --db demo.db
 ```
+
+Do not run `make demo` again if you want to keep the changes made in the demo.
+
+### Run the TUI with an empty database
+
+```bash
+./stackdesk
+```
+
+The first launch starts with an empty catalog and an empty reader list. You can click
+"Reset demo data" on the Overview Menu in Admin mode to load demo data.
+
+Different launch commands can use different snapshots: `./stackdesk` opens the default
+`stackdesk.db`, while `./stackdesk --db demo.db` opens `demo.db`. Each file stores its
+own independent records, so changes made in one snapshot are not reflected in the other.
+`make demo` only recreates and resets `demo.db`.
+
+### Run without a full-screen terminal
+
+```bash
+./stackdesk --cli
+```
+
+The CLI exposes the same domain rules through a line-based menu.
+
+## Useful commands
+
+| Command | Purpose |
+| --- | --- |
+| `make` | Compile `stackdesk` |
+| `make demo` | Recreate `demo.db`, seed demo data, and start the TUI |
+| `./stackdesk --db demo.db` | Continue with the existing demo database |
+| `./stackdesk --cli` | Start the line-based CLI |
+| `./stackdesk --db my.db` | Use a custom snapshot file |
+| `make test` | Compile and run the C++ test suite |
+| `make frame` | Print one deterministic TUI frame |
+| `make clean` | Remove the binary, build directory and demo database |
 
 `make` uses `-std=c++17 -pedantic-errors -Wall -Wextra -Wpedantic` (plus `-pthread` for
 FTXUI). The Makefile builds every source, including `app_cli.cpp` and `demo.cpp`, and the
