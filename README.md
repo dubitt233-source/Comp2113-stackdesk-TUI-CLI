@@ -22,11 +22,11 @@ There are two modes - User and Admin - with different actions available:
 
 | Member | Student ID | Main area |
 | --- | --- | --- |
-| Chang Sin-Nan | 3036691556 | First version programming, initial versions of back-end `.cpp` files, initial display |
-| Shi Yuzhen | 3036528292 | Topic brainstorming, features planning, finalizing `policy.cpp`, `circulation.cpp`, video editing |
-| Ng Man Hei | 3036334251 | Drafting code on `storage.cpp`, `users.cpp`, testing, assisting in different areas |
-| Hui Hui | 3036220565 | Drafting code on `catalog.cpp`, `model.cpp`, providing suggestions, voice recording |
-| Chen Xuan Tao | 3036472431 | Revising and coding final version of back-end `.cpp` files, TUI developing, bugs fixing, overall integration |
+| Chang Sin-Nan | 3036691556 | Programing the First version, providing initial versions of some back-end `.cpp` files & initial display |
+| Shi Yuzhen | 3036528292 | Topic brainstorming, features planning, providing useful finalized code relevant to rules and loan policy, testing, video production |
+| Ng Man Hei | 3036334251 | Drafting initial code relevant to Registering and modifying users, testing, assisting in different small tasks |
+| Hui Hui | 3036220565 | Drafting initial code relevant to adding and modifying books, providing suggestions, voice recording |
+| Chen Xuan Tao | 3036472431 | Revising and coding the final version of back-end `.cpp` files, TUI development, test & bug fixing, overall integration, final software |
 
 ## Core library and TUI
 
