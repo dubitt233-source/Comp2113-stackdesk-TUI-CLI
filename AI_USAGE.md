@@ -2,131 +2,176 @@
 
 ## Declaration
 
-Generative AI was used as a **tutor, reviewer and drafting assistant**, not as an
-authority. The team chose the architecture, reviewed every proposed change, reproduced
-behaviour in the running program, and kept only changes we could explain and test.
+Generative AI and AI agent were used in the project, as teaching assistants and
+implementation accelerators, not as unreviewed authors that lead all concepts and
+features. Our team discussed and chose the project, designed the data model and wrote
+core domain library and initial CLI without heavily relying on AI. Aiming for an
+intuitive and convenient display, AI was essentially used for the **TUI presentation layer**
+since none of us had relevant experience. We always compiled, ran and inspected the
+output it produced; no AI output was accepted without `make`, `make test`, or a manual
+TUI/CLI check.
 
 **Tools/models used:**
 
-- `DeepSeek-V4.1-Flash-1017` in the development workbench for design discussion, C++
-  snippets, FTXUI help and test ideas.
-- The same assistant to review the first prototype (initial version by Kevin) and plan
-  the move to a full-screen TUI.
+- `DeepSeek-V4.1-Flash-1017` in the development workbench, as a tutor, code reviewer,
+  FTXUI main developers and testing assistant.
+- The same assistant for simple revisement on the back-end we created and conversion
+  to the full-screen TUI.
 
-No AI output was accepted without at least one of: a successful `make`, a passing
-`make test`, a manual TUI/CLI session, or a pseudo-terminal interaction check.
+## How the work was divided
 
-## How we integrated AI into the workflow
-
-| Phase | How AI helped | What the team did |
+| Layer | Team contribution | AI contribution |
 | --- | --- | --- |
-| Learning | Explained runtime polymorphism, `unique_ptr`, header-only libraries and FTXUI concepts | Read the code, wrote small experiments, explained the feature back |
-| Design | Proposed module boundaries and screen layouts | Chose the domain/presentation split and reviewed every interface |
-| Implementation | Drafted functions and FTXUI component trees | Rewrote or adjusted the draft, checked ownership, validation and style |
-| Debugging | Suggested causes for build, focus, lock and date bugs | Reproduced each bug, inspected the code and confirmed the fix |
-| Testing | Proposed boundary cases and assertions | Ran them against real state, removed weaker assertions and added missing ones |
-| Documentation | Suggested outlines and explanations | Corrected claims against the final code and added the team's reflection |
+| Domain rules | Designed the library model, lending rules, queues, persistence and tests; wrote the core `.cpp` files | Rare: syntax questions, debugging suggestions, review of edge cases |
+| Initial CLI | Built and fine-tuned the line-based menus and actions | Rare: snippets and troubleshooting |
+| TUI | Chose the screens and behaviour, tested every workflow, edited and fixed issues | Major: FTXUI component structure, layout, focus handling, forms, dialogs and frame rendering |
+| Testing | Chose acceptance criteria, ran the suite, confirmed every result | Suggested boundary cases, assertions and frame-check ideas |
+| CLI/TUI parity | Decided which TUI features should reach the CLI | Rewrote parts of the CLI presentation so both interfaces share the same actions |
 
-The important pattern was **ask → verify → understand → keep or change**. We treated an
-answer as a hypothesis, not as a finished implementation.
+The important pattern was "We proposes thoughts → AI explained codes → We understand
+and run → keep, edit or reject". The TUI is the extra layer that makes the project
+pleasant to demonstrate; our team contributed to the parts that implement these
+mandatory library rules and the logic behind.
 
-## What went wrong, and what we learned
+## What AI taught us
 
-These are the moments that changed how we worked.
+The AI did not simply produce files. It explained the minimum TUI knowledge we needed to
+read and modify the result:
 
-1. **“It compiles, so it works.”** Our first full-screen version built cleanly, but
-   keyboard focus did not move as the Help page promised. We initially trusted the build;
-   after driving the real TUI we found that a `Menu` consumed `Tab` for its own selection.
-   We added an explicit `focusSwitch` chain and learned to verify interaction, not just
-   compilation.
+- How FTXUI separates an **Element tree** (appearance) from a **Component tree** (state
+  and events), and how `Renderer` rebuilds the former from `Ui` state.
+- How focus moves through `Container`, `Menu`, `Button` and `Input`, and why explicit
+  `CatchEvent`/`focusSwitch` handling was needed for Tab and the Shift shortcuts.
+- How a modal is a layered component with its own focus, and why a help overlay needs a
+  focusable child before it can receive Esc/Enter.
+- How the single-header `FTXUI_IMPLEMENTATION` rule works and why defining it in two
+  translation units breaks the linker.
+- How to render the component tree without a terminal (`Screen` + `Render`), which became
+  `--frame` and the deterministic frame tests.
+- How to test interaction-only behaviour with a temporary pseudo-terminal, because frame
+  snapshots cannot prove that a key actually reaches the right control.
 
-2. **The installed-library shortcut.** We first assumed FTXUI could be installed like a
-   system package. Re-reading the specification showed that external header-only
-   libraries must be self-contained in the repository with no root installation. We
-   changed course, vendored the amalgamated header with its licence and provenance, and
-   learned the single-translation-unit `FTXUI_IMPLEMENTATION` rule and why defining it
-   twice breaks the linker.
+The team can explain this mental model and make small changes, but we do not claim
+deep knowledge of FTXUI internals. The TUI is deliberately presented as an AI-assisted
+extension; the core C++ rules remain the part we own in depth.
 
-3. **A test count is not coverage.** We had many passing assertions but still missed
-   keyboard routing, modal focus and lock recovery. We added headless frame checks and
-   temporary pty sessions, and made `make test` print only failures plus the final
-   summary so genuine failures stand out.
+## Critical Reflection
 
-4. **A plausible formula can still be wrong.** An early renewal formula multiplied the
-   term by the number of renewals, giving a student a 28-day loan. The boundary test
-   caught it; we changed the domain rule and learned to test the smallest numeric edge
-   before trusting a readable-looking implementation.
+With the following incidents, we learned and improved our verification process gradually.
 
-5. **A modal needs a focusable child.** The Help overlay initially opened but Esc did
-   nothing; only F10 worked. Reading FTXUI's focus handling showed that a bare
-   `Renderer` was not focusable. We added a real Close button, called `TakeFocus()` when
-   the overlay opens, and verified Esc/Enter/F1 manually.
+1. **Constraints are not implicit.** When we first come to the idea of TUI as
+   demonstration, our intuitive treated FTXUI as an installable package and asked AI
+   to design around it. However, a group member re-read the specification and realized
+   the self-contained header-only requirement. Such a switch to the vendored header
+   also forced us to learn the single-translation-unit `FTXUI_IMPLEMENTATION` rule. We
+   verified this change by re-cloning and cleaning up the `make` process until then, 
+   and only then did we accept the local build method.
 
-6. **The lock survived a killed process.** Closing a terminal window killed the program
-   before its destructor ran, leaving a lock directory behind. We added owner-PID
-   checking, atomic stale-lock recovery and regression tests, then tested a real dead
-   process rather than assuming the destructor always runs.
+2. **Plausible code is not correct code.** An early renewal formula multiplied the term
+   by the number of renewals, silently turning a 14-day student loan into 28 days. It
+   looked reasonable on a quick read, but fortunately a boundary test involving
+   smallest number of renewals caught it; we corrected the domain rule and added the
+   edge case to `make test`. Since then, before accepting a rule, we always require
+   testing and checking the minimum numerical boundary; otherwise, we will not retain
+   the formula.
 
-7. **Navigation choices were not the only requirement.** We initially treated Reports as
-   a User feature and used one shared `report.csv`. Comparing the TUI and CLI with the
-   specification made us restrict Reports to Admin, align the All users CSV with its
-   tab, and give each tab its own default file name.
+3. **A correct core can produce a unmatched UI.** During development, we also came
+   across with some situations where the domain rules being right but the diplay did
+   not match. For example, the help pop-up swallowed the Esc key, and the borrowing
+   confirmation page still showed 28 days even after a 21-day title limit was added. 
+   The frame snapshot showed the layout, but did not reflect the key routing; we
+   reproduced these paths through a pseudo-terminal. For the confirmation page, we
+   compared the preview with the saved loan, found the mismatch, and made the preview
+   call the same `termsAtCheckout()` helper as the real checkout. We learned that AI
+   can generate a convincing and seemingly corrected layout, but authentic UI still
+   requires specific interaction testings and absolute code logic.
 
-8. **Demo data must be reproducible.** After a previous demo advanced the desk date,
-   `make demo` failed because the fixed 2026-11-01 date was earlier than the saved date.
-   We changed the target to recreate `demo.db` and its backup/lock and added an in-app
-   Reset demo data action that keeps the current date.
+4. **The date control exposed a bug in our own test harness.** We also delibrately made
+   a desk date contrl in the Admin mode to move desk date freely as a testing control:
+   by moving time forward and backward, we could evaluate correctness of maximum loans,
+   overdue status, renewal windows and pickup expiry without waiting days. It became
+   our main way to probe AI-generated TUI changes. After repeated use, however, the
+   control itself turned out to be buggy. Because the date could also be moved backwards
+   past an existing recorded activity, where the Circulation record began to contradict
+   the catalog. For instance, a book with only two copies could show three simultaneous
+   borrow records, and a book borrowed or returned in December could still exist in
+   record while the desk date was earlier. We first treated these as separate circulation
+   bugs; only by reproducing each one while changing the date did we isolate the common
+   cause — moving time had broken the relationship between the desk date and recorded
+   history.
 
-9. **A redraw is not a repair.** The first Refresh button only refreshed the display. We
-   realised it had to re-offer free copies to waiting queues; `reconcileReservations()`
-   now performs that repair and reports the number of offers.
+   We then changed the verification process: the backend refuses a date before the latest
+   recorded activity, the **Set desk date** form shows the earliest allowed date, and the
+   blocking date is tinted purple in the Admin Circulation line and error message. We
+   added a randomized date-travel invariant test that checks no sequence of moves can
+   create an invalid loan. We had initially added a **Remove Invalid** workaround; once
+   the invariant test showed that date travel could no longer create invalid records, we
+   removed it. The date control is now a regression harness: for every AI-generated
+   change that touches loans or queues, we can move across time and verify the records
+   still reconcile with the catalog, becoming our best testing gadget.
 
-## How we verified AI-assisted work
+## Development prompt log
 
-- **Compile everywhere:** Linux (g++ 13.3) and Windows/MinGW g++ 15.2 with the strict
-  warning flags; no warnings accepted in our own code.
-- **Read the diff:** every member could explain the ownership, validation and control
-  flow of the module they reviewed before it was kept.
-- **Test behaviour:** `make test` covers domain rules, persistence, locks and headless
-  frames; interaction-only paths were checked by a temporary pty harness.
-- **Break it deliberately:** invalid IDs, duplicate records, future dates, expired
-  pickups, missing/corrupt snapshots, stale locks, and both narrow and wide frames.
-- **Check the requirement:** submissions were re-read against the PDF, especially the
-  private repository, `engg1340comp2113` collaborator, video and AI declaration.
-
-## What we would do differently
-
-- Ask for **tests and reasoning before code** more often; the first answer was rarely the
-  best design.
-- Keep a small decision log during development, not only at the end.
-- Review AI-proposed code in the same way as a teammate's pull request: understand it,
-  test it, and reject anything we could not explain.
-- Run the pty interaction checks earlier, because several real bugs were invisible to
-  frame tests.
-
-## Prompt log (development milestones)
-
-The team kept a working prompt log. Repeated wording iterations are merged below; every
-major design, debugging and testing phase is represented.
-
-| Milestone | Main prompt / request | Team follow-up |
-| --- | --- | --- |
-| Rebuild | “Rebuild this as a C++-only terminal program and keep the existing features.” | Chose C++17, retained domain rules and CLI. |
-| Data model | “Keep the loan policy; rename Reader to User; add a brief description; add User and Admin modes.” | Reviewed IDs, tiers and mode gating. |
-| Reports | “Add CSV reports for one user, all users, and inventory.” | Later aligned Reports with the TUI Admin-only rule. |
-| Terminal UI | “Design a TUI with boxes and tables using only the standard library.” | Built the line-based UI first. |
-| Tests | “Write the tests as C++ so nothing but C++ and make are needed.” | Added deterministic domain and frame tests. |
-| Full-screen UI | “Turn the interface into a full-screen TUI; FTXUI may be vendored if self-contained.” | Rejected installed library, vendored FTXUI. |
-| Headless frames | “Render one TUI frame to stdout without a terminal.” | Added `--frame` and frame assertions. |
-| Lock bug | “The program says it is locked after closing the terminal.” | Added PID and stale-lock recovery. |
-| Searchable dialogs | “Make Book/User fields narrow as I type; add Borrow to Users.” | Added pickers and verified Enter selection. |
-| Register | “Show titles, reader names, dates and status like the Web UI.” | Added readable register and ordering. |
-| Navigation | “Add filters, foldable groups, search, confirmations and row actions.” | Verified with pty sessions. |
-| Keyboard | “Make dialog arrow navigation cyclic; add Shift+Up/Left/Down shortcuts.” | Implemented focus chains and documented them. |
-| Colour/date | “Use semantic colours; add Reset Time and date-floor validation.” | Tested boundaries and invalid records. |
-| Reports redesign | “Use Individual/All users/Inventory tabs and a Download confirmation.” | Admin-only, tab-specific CSV names. |
-| Overview | “Make Overview navigable; keep metric cards static.” | Added catalog glance, paged pickup queue. |
-| Refresh | “Refresh should repair waiting queues, not just redraw.” | Added `reconcileReservations()`. |
-| Demo | “Make demo data richer and reproducible; add Reset demo data.” | Seed 10/8/12/3, reset at current date. |
-| CLI parity | “Add Help, automatic lists, Reports, delete/reset/refresh confirmations.” | Shared validators and `seedDemoData()`. |
-| Final QA | “Check the PDF requirements and make the docs concise.” | Verified build, tests, repository contents and manual submission tasks. |
+Complete prompt:
+- "Branch from `master`, keep the domain code and the line-based CLI, and turn the interface into a real full-screen TUI. The specification allows a header-only library such as FTXUI, provided it is self-contained in the repository with no root installation, no package manager and no network access at build time."
+- "Add a way to render a single TUI frame to standard output without a terminal, so the layout can be checked and captured deterministically, and keep `make test` working with C++ and make only."
+- "When I run the program it says it is locked. Find out why, fix it so a closed terminal does not leave the desk permanently locked, and keep refusing a real second process."
+- "Make the Book and User fields in the Borrow dialog work like search bars that narrow the options as I type, and add a Borrow book button to the Users page next to Return book."
+- "Keep the TUI, but make Circulation read like the Web UI version: show the borrowed and due dates and the book title and reader name instead of ids, and sort the register the way the Web UI does."
+- "Turn the Active/Recent/Returned words into buttons, make the Overdue and On loan groups foldable, put the later same-day borrow or return on top, reuse the search bars in every dialog that asks for a book or reader, and give the overview a Web-UI-style dashboard layout."
+- "In Return and Renew ask for the reader first and show which books that reader has on loan; let Enter on a register row pop up Return/Renew for that loan; hide Return and Renew on the Returned tab; and keep the Overdue/On loan group titles visible with 0."
+- "In Circulation make Right move from the records to the filter row and then to the action row, and let Up/Down step back into the records from either row."
+- "Change the Circulation walk to a single sequence: Active, Recent, Returned, Borrow, Return, Renew; Left reverses it and finally leaves the panel back to the menu."
+- "Add a Search Record box in the same top row as Active/Recent/Returned, at the right, that filters the records of the current tab by book or reader id/name."
+- "Add a final confirmation step after the second search in Borrow, Return and Renew (and also Join the queue and Cancel a reservation), showing the book and user details with Confirm and Cancel at the bottom."
+- "Apply the Circulation Enter-on-a-record behaviour to every page except Reports and Overview: choosing a book or user row and pressing Enter should offer that page's relevant actions, e.g. Catalog row -> Borrow, exactly like the bottom buttons."
+- "In the dialogs with two search boxes, let Left at the first letter go back to the previous box at its last letter, and Right at the last letter go on to Submit."
+- "Make the whole dialog a closed loop: Submit -> Cancel -> first box start -> first box end -> second box start -> second box end -> Submit, with Left reversing the loop."
+- "Keep the arrows moving the text cursor inside the boxes; only when it reaches the first or last letter should they move to the next part of that cycle."
+- "Add the Catalog-style search box to the top of the Reservations page, replacing the hint line (which can go below the two buttons) and filtering by title, author, id or topic."
+- "In the Reservations queue table show the full reader name with the id in parentheses, e.g. Alex Chan (S01), and move the Status column right so it cannot crowd the name."
+- "On the final confirmation, rename the Reader label to User and append the book id and the user id in parentheses after the book and user names."
+- "Explain what the Rnw column means and why the Users loan-history Status shows 'Retur...': widen the Status column so the full Returned date is visible and add a short legend for the two columns."
+- "Split the Users loan history into foldable Currently borrowed and Past loans groups, like the Overdue/On loan groups in Circulation."
+- "Show the Book/Borrowed/Due/Rnw/Status column labels only once under Loan history, so the foldable groups list only their records."
+- "When I press F1 the Help page opens but Esc does not close it; make Esc (or Enter / another F1) leave the help overlay instead of requiring F10."
+- "Make Shift+Up jump to the search box on the Catalog, Users, Circulation and Reservations pages, and document the shortcut on the F1 Help page."
+- "Show '(Shift + Up)' in each search row, make Shift+Left jump back to the section menu from any page, and add the hint under Quit plus a line on the F1 Help page."
+- "Make the (Shift + Up) search hint amber, and let Left/Right walk into the Circulation search box: Active -> Recent -> Returned -> search -> Borrow -> Return -> Renew -> Active, with Left from Active going to the section menu."
+- "When a book/user dialog opens, put the cursor on the empty search box, or on Submit when both are prefilled; keep Book first and User second in Circulation's Return/Renew."
+- "Split the Users detail into equal halves: Loan history on the left, and a Current reservation box on the right with Book and Current Position columns."
+- "Move the Current reservation half left so the separator is centred, and show the reserved book id instead of the long title."
+- "Use colour semantically: red for overdue or 0 available, amber for due-soon, green for available/ready, magenta for reservations; keep the status words so it still works without colour."
+- "Add a Reset Time button next to Set desk date that returns the desk date to the real date; make sure it stays within C++ and the Makefile only."
+- "Add Shift+Down to jump to the first button of the bottom action bar on every page, and show an orange (Shift + Down) hint in its bottom-right corner."
+- "Move Current reservation and its table below the two foldable loan groups, and remove the vertical separator that split the Users detail into two halves."
+- "Put a line above Current reservation in the Users detail so it is clearly separate from the foldable loan groups."
+- "Turn Current reservation into a third foldable group above Currently borrowed, with its rows using only Book and Status (the old position), ignoring Borrowed/Due/Rnw."
+- "In the Current reservation group of the Users detail, spell the Status as 'queue position N' instead of a bare number."
+- "Make the three Loan history groups' rows selectable in the Users page: Enter gives Cancel reservation / Return book + Renew book / Show Record, Show Record jumps to the matching Circulation Returned row, and Right/Left move between the user list and the foldable area."
+- "Fix Show Record selecting the wrong Returned row: make userHistory/allLoans ordering deterministic with a seq tie-breaker, stop refreshing the Users rows before reading the selected one, clear the Circulation search on the jump, and draw the selection marker from the menu's selected entry."
+- "Make a Circulation row stay selected after a left click (sync the clicked row's group so Return/Renew use it), and replace the sidebar's '(Shift+Left: menu)' with an orange '(Shift + Left)' pinned to the bottom-left."
+- "Admin mode: add Add book/Delete book to Catalog and Delete user to Users, allow Edit book to change the 5-character Book ID (2 letters + 3 digits) and carry loans/holds to the new id, fold Edit topics into Edit book, and remove Clear search from Catalog."
+- "Swap Add user/Edit user order, make Delete book/user open a one-field search page first, add Delete user to the Users record-actions popup, and add an Admin Delete record button plus record-actions option on all Circulation tabs with a confirmation page."
+- "Tint Available/Waiting on Reservations, add the missing space between the queue # and User headers, and make the right-hand queue selectable in Catalog/Reservations: Right enters the first waiting reader, Up/Down walks the queue and action bar, Left goes back, and Enter offers Cancel a reservation."
+- "Time-travel validity: limit Set desk date/Reset Time to the latest recorded loan/renewal/return/ready-offer date, label future or inverted loan dates as Invalid (red), block Return/Renew on invalid records, and add an Admin Remove Invalid bulk action with confirmation."
+- "In Circulation Admin mode, colour the latest recorded activity date (the date floor blocking Set desk date) purple in the register and in returned status text."
+- "In Circulation, append each book id and reader id in parentheses after the displayed title and name."
+- "When Set desk date is refused, render the blocking latest-recorded date in purple inside the red Cannot complete message."
+- "Remove the Remove Invalid button after proving date travel cannot create invalid records; keep the red Invalid labels, Return/Renew refusal and single Delete record, and add a randomized invariant test."
+- "Show the total copy count in the Reservations detail alongside Available/On loan/Waiting."
+- "Redesign Reports into Individual user / All users / Inventory preview tabs with a single Download confirmation form that explains the CSV and edits its path; add per-reader borrowed/renewals/returned/late-returned summaries."
+- "Make Enter on a Reports Individual user row open that reader download confirmation, and change the User-mode Returned record message to say deletion is Admin-only."
+- "Make Overview navigable: focusable metric cards, selectable Catalog at a glance, paged Pickup queue with PageUp/PageDown, arrow traversal to the action bar, and Enter drill-downs."
+- "Remove keyboard focus from the Overview metric cards; keep Catalog at a glance, the paged Pickup queue and the action bar focusable."
+- "Validate Add/Edit user IDs as exactly one letter plus two digits (e.g. S01)."
+- "Add a short loan-policy explanation below the faculty policy row on the Overview dashboard."
+- "Make dialog picker suggestions a five-row circular window: Up at the top pulls the hidden tail into view and Down at the bottom wraps to the first page."
+- "Make Reports Admin-only, hide it from the User sidebar, return to Overview when switching role in Reports, and export the All users summary exactly as the tab shows it."
+- "Give the Reports download confirmation a tab-specific default path: report_<reader-id>.csv, report_all_users.csv and report_inventory.csv, instead of a shared report.csv."
+- "Rename the Reports download confirmation field from File path to File name and adjust the explanation wording."
+- "Add a Refresh button to every page except Reports; it re-offers free copies to waiting queues, repairs stale ready flags, saves when it changes the queue, and reports the offer count."
+- "Expand the seeded demo to ten books, eight readers, seven open loans, five closed history loans and three reservations, including overdue, due-soon, renewed, late-return and ready-pickup stories."
+- "Make demo data reproducible: the Makefile demo/frame targets delete demo.db, its backup and stale lock before seeding the fixed 2026-11-01 demonstration."
+- "Move the demo fixture into seedDemoData(), add an Admin-only Reset demo data button on Overview with a confirmation page, replace the snapshot at the current desk date, and keep the previous snapshot as the .bak backup."
+- "Bring the line-based menu to feature parity with the TUI: Help page, automatic 20-row book/user pickers with ?term filters, shared ID validation, Admin-only Reports with the summary CSV, Delete book/user/loan, Reset demo data and Refresh, plus y/N confirmations for destructive actions."

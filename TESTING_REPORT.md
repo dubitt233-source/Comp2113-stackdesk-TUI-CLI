@@ -17,6 +17,10 @@ The suite is deterministic: tests set the desk date explicitly, seeded runs use 
 records, and `--date`, `--seed`, `--frame` and `--frame-section` provide the same
 repeatability for manual checks. `make test` prints only failures and the final count.
 
+The **domain assertions are the primary evidence** because they exercise the team-owned
+rules directly. The TUI frame checks are an additional layer: they catch layout, label and
+regression problems in the presentation layer without pretending to test business rules.
+
 ## 2. Test cases
 
 | Area | Representative input / action | Expected result | Actual | Result |
@@ -54,7 +58,26 @@ one-generation `.bak`, refusal to load a missing primary when a backup exists, a
 line with its line number, and recovery from a stale lock. A live second desk is refused
 until the first exits.
 
-## 3. Interactive verification
+## 3. AI-assisted testing
+
+AI was allowed as a testing assistant, and it was used in three concrete ways:
+
+1. **Generating boundary ideas** — pickup-expiry dates, renewal-window edges, future or
+   inverted loan dates, duplicate records, stale locks and invalid IDs were suggested as
+   cases to try.
+2. **Drafting assertions and frame checks** — AI proposed test names and expected text for
+   headless frames. The team reviewed each assertion against the implemented rule before
+   accepting it.
+3. **Debugging failures** — when a frame or assertion failed, AI helped compare the
+   expected behaviour with the code path; the team then reproduced the case in the real
+   TUI/CLI and kept only fixes that could be explained.
+
+AI never decided whether a test passed. The acceptance rule was: run the actual binary,
+observe the result, and record it. Temporary pty scripts were used for interaction-only
+paths (focus routing, modal keys, confirmation screens); they are development aids, not
+committed test dependencies. The committed acceptance gate remains the pure C++ suite.
+
+## 4. Interactive verification
 
 The TUI and CLI were also exercised through temporary pseudo-terminal harnesses: page
 navigation, searchable form fields, confirmation pages, Reports downloads, Refresh,
@@ -63,7 +86,7 @@ confirmations. Those harnesses are development aids only and are not committed; 
 submission is C++ and a Makefile. The deterministic frame checks cover the same layouts
 and labels.
 
-## 4. Results
+## 5. Results
 
 ```text
 $ make test

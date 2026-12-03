@@ -1,27 +1,52 @@
 # StackDesk — Terminal Library Desk
 
-StackDesk is a C++17 campus-library desk. It has a full-screen keyboard TUI (FTXUI) and
-a line-based menu (`--cli` or non-interactive sessions). Data is stored in a versioned
-text snapshot. There is no web service, database server, or scripting language in the
-repository: only C++ sources, a `Makefile`, the vendored FTXUI header, and documentation.
+StackDesk is a C++17 campus-library desk, containing common features of a library system.
+There are two versions available for use: TUI and CLI.
+The **full-screen TUI is the recommended interface**: it provides an immersive experience
+and is comparatively better at exposing the complete workflow, making the backend rules
+visible in one screen. The **line-based menu (`--cli`) is a fully usable alternative**
+for redirected sessions, limited terminals, or anyone who prefers typed menus. Both
+interfaces share the same domain library and the same snapshot.
 
-Two modes control the available actions; no login is required:
+Data is stored in a versioned text snapshot. There is no web service, database server, or
+scripting language in the repository: only C++ sources, a `Makefile`, the vendored FTXUI
+header, and documentation.
+
+There are two modes - User and Admin - with different actions available:
 
 - **User** — search, borrow, return, renew, join a waiting queue, and cancel reservations.
-- **Admin** — everything above plus Reports, add/edit/delete books and users, topics,
+- **Admin** — everything above + Reports, add/edit/delete books and users, topics,
   desk-date tools, and **Reset demo data**. Reports are Admin-only.
 
 ## Team
 
 | Member | Student ID | Main area |
 | --- | --- | --- |
-| Kevin | _to fill_ | Base program and initial versions of several `.cpp` files |
-| William Shi | _to fill_ | Initial feature brainstorming |
-| Eunice | _to fill_ | _to fill_ |
-| _to fill_ | _to fill_ | _to fill_ |
-| Toddy (Chen Xuan Tao) | 3036472431 | TUI, integration, finalization and testing |
+| Chang Sin-Nan | 3036691556 | First version programming, initial versions of back-end `.cpp` files, initial display |
+| Shi Yuzhen | 3036528292 | Topic brainstorming, features planning, finalizing `policy.cpp`, `circulation.cpp`, video editing |
+| Ng Man Hei | 3036334251 | Drafting code on `storage.cpp`, `users.cpp`, testing, assisting in different areas |
+| Hui Hui | 3036220565 | Drafting code on `catalog.cpp`, `model.cpp`, providing suggestions, voice recording |
+| Chen Xuan Tao | 3036472431 | Revising and coding final version of back-end `.cpp` files, TUI developing, bugs fixing, overall integration |
 
-> **Before submission:** replace every `_to fill_` with the correct name and student ID.
+## Core library and TUI
+
+The project is deliberately split into two layers:
+
+- **Team-owned core** — the domain rules and the original line-based CLI:
+  `date.cpp`, `policy.cpp`, `model.cpp`, `storage.cpp`, `catalog.cpp`, `users.cpp`,
+  `circulation.cpp`, `reservations.cpp`, `reports.cpp`, `app.cpp` and `app_cli.cpp`.
+  These are the foundation that implement the features of borrowing, renewal, queues,
+  persistence, reports and both operating modes.
+- **TUI presentation layer** — `tui.cpp` and `tui_app.cpp`. Our team had no previous
+  terminal-UI experience, so this layer was developed with substantial AI assistance.
+  It visualises the same core functions; it does not reimplement the rules.
+
+The TUI is the **intended showcase**: its dashboard, tables, forms, focus flow and
+confirmation screens make the backend behaviour much easier to inspect than a line menu.
+The CLI is not a lesser feature set — it drives the same core and is fully usable — but
+the TUI is the best way to demonstrate the system. The presentation layer sits on top of
+the domain API, so in principle it could be replaced without changing the rules; the TUI
+is nevertheless the project’s primary interface.
 
 ## Build and run on the CS Academy server
 
@@ -32,8 +57,8 @@ package installation, root access, or network is required.
 git clone https://github.com/dubitt233-source/Comp2113-stackdesk-TUI-CLI.git
 cd "Comp2113-stackdesk-TUI-CLI"      # the directory containing Makefile
 make
-./stackdesk                     # the TUI version (Recommended!)
-./stackdesk --cli               # the CLI version (Use it if TUI version cannot be opened)
+./stackdesk                     # TUI — the intended showcase
+./stackdesk --cli               # complete CLI fallback for limited terminals
 ```
 
 Useful commands and options:
@@ -56,28 +81,46 @@ vendored header is included by its repository-relative path. On Windows/MinGW on
 FTXUI translation unit relaxes `-pedantic-errors` because that header redefines
 `NOMINMAX`; the Linux build used for grading is fully strict.
 
-If the SSH terminal cannot run the TUI, use `./stackdesk --cli`, which has the same
-features and data.
+If the SSH terminal cannot run the TUI, use `./stackdesk --cli`. It exposes the same
+features and data, although the full-screen TUI is the intended way to see the system's
+dashboard, tables and confirmation flow.
 
-## Main features
+## Core rules and functionality
 
-| Area | What it provides |
+StackDesk is a campus library inventory and checkout desk. It keeps the catalog and
+reader records, tracks every copy, and supports borrowing, returning, renewal,
+FIFO reservations with pickup deadlines, overdue handling, CSV reports and versioned
+persistence. User mode covers the daily desk workflow; Admin mode adds record management,
+desk-date controls (for testing logic) and the Reports section. The TUI and CLI expose
+the same functions through two different presentations.
+
+| MENU | What it provides |
 | --- | --- |
 | Overview | Four static metric cards, searchable/Catalog-glance and paged Pickup queue panels, loan-policy explanation, quick actions, Refresh. Admin also gets **Reset demo data**. |
 | Catalog | Search by ID/title/author/topic; copies, available, on loan and queue counts; detail with brief, topics, title lending rules and FIFO queue; borrow/reserve; Admin add/edit/delete and topics. |
 | Users | Search readers; tier, open/overdue counts; reservations and loan history grouped into current/borrowed/past; borrow, return, renew; Admin add/edit/delete. |
 | Circulation | Active/Recent/Returned register with readable status, search, foldable Overdue/On loan groups, borrow/return/renew, Admin desk-date changes and loan-record deletion. |
 | Reservations | FIFO queues with position, ready pickup deadline and waiting state; join/cancel a reservation; joins promote the queue correctly. |
-| Reports | Admin-only Individual user, All users and Inventory tabs; Download confirmation writes a CSV whose default name follows the tab. |
+| Reports | (Admin-only) Contain 3 Tabs: Individual user, All users and Inventory Tab; Download CSV files that saves the current records. |
 | Line-based menu | Help, Refresh, automatic 20-row book/user lists with `?term` filtering, Reports, Delete/Reset confirmations, and ID validation matching the TUI. |
+
+The default borrowing policy depends on the reader's tier:
+
+| Tier | Loan period | Max open loans | Renewals | Renewal window opens |
+| --- | --- | --- | --- | --- |
+| Student | 14 days | 3 titles | 1 | 3 days before due |
+| Faculty | 28 days | 5 titles | 2 | 7 days before due |
+
+These are the baseline limits. A title's **Short loan** or **long-loan limit** can shorten
+the period; the saved loan terms, not the tier default, decide the due date.
 
 IDs are validated in both interfaces: Book IDs are **2 letters + 3 digits** (`BK101`);
 reader IDs are **1 letter + 2 digits** (`S01`).
 
-Each title has lending rules: **Short loan** (7-day period and 3-day renewal window for
-both tiers), an optional **long-loan limit** of 0 or at least 14 days, and a
+Each title can be set with lending rules: **Short loan** (7-day period and 3-day renewal
+window for both tiers), an optional **long-loan limit** of 0 or at least 14 days, and a
 **renewable** flag. A checkout records the effective period, renewal window, renewal
-limit and renewable flag in the loan, so later title edits do not change existing loans.
+limit and renewable flag in the loan, so **later title edits do not change existing loans**
 Renewal opens 3 days before due for Student and 7 days before due for Faculty; the
 short-loan window is always 3 days.
 
@@ -100,10 +143,16 @@ for confirmation. Every successful change is saved immediately.
 
 ## Requirement mapping
 
+The mandatory coding requirements below are satisfied by our team-owned core library
+and the CLI. The AI-assisted TUI is the primary presentation but an optional second
+non-syllabus topic; It contains presentation-only logic such as selection, colours,
+layout and derived status labels; it does not own the authoritative lending, queue
+or persistence rules.
+
 | Mandatory requirement | Where and how it is implemented |
 | --- | --- |
-| Non-syllabus C++ topic | **Runtime polymorphism + smart-pointer ownership**: `LoanPolicy` is an abstract base class with pure virtual `days()`, `maxLoans()`, `maxRenewals()` and `renewalWindowDays()`; `StudentPolicy`/`FacultyPolicy` override them; `Policies` owns them via `std::unique_ptr` (`policy.h`, `policy.cpp`). |
-| Second non-syllabus topic | **Header-only FTXUI** 7.0.3, vendored at `third_party/ftxui/ftxui_all.hpp`; `tui_app.cpp` defines `FTXUI_IMPLEMENTATION` in one translation unit and builds declarative component trees. |
+| Non-syllabus C++ topic (primary) | **Runtime polymorphism + smart-pointer ownership**: `LoanPolicy` is an abstract base class with pure virtual `days()`, `maxLoans()`, `maxRenewals()` and `renewalWindowDays()`; `StudentPolicy`/`FacultyPolicy` override them; `Policies` owns them via `std::unique_ptr` (`policy.h`, `policy.cpp`). |
+| Optional second non-syllabus topic | **Header-only FTXUI** 7.0.3, vendored at `third_party/ftxui/ftxui_all.hpp`; `tui_app.cpp` defines `FTXUI_IMPLEMENTATION` in one translation unit and builds declarative component trees. |
 | Structured data | `std::map` for book/user lookup, `std::vector` for loans and report rows, `std::deque` for FIFO holds, `std::array` for UI fields. |
 | Dynamic memory | `std::unique_ptr<LoanPolicy>` members own heap objects and release them automatically; the base class has a virtual destructor. No manual `delete` is needed. |
 | File I/O | `storage.cpp` loads/saves a versioned `STACKDESK 3` text snapshot (v1/v2 snapshots are still readable), validates title rules, loan terms and records, writes through a draft and keeps a one-generation `.bak` backup. |
@@ -156,9 +205,7 @@ and CLI share the same file format.
 
 ## Documentation and links
 
-- [Learning materials](LEARNING_MATERIALS.md) — runtime polymorphism/smart pointers and FTXUI.
-- [Testing report](TESTING_REPORT.md) — strategy, cases, boundaries, persistence and results.
-- [AI usage declaration and log](AI_USAGE.md).
-- **Video demonstration (required, manual):** `TODO: add accessible 2-minute video URL`
-- **Moodle submission:** GitHub repository URL + the video URL above.
-- **GitHub collaborator (required, manual):** add `engg1340comp2113` with read access.
+- [Learning materials](LEARNING_MATERIALS.md) — the primary polymorphism/smart-pointer topic and a short FTXUI extension note.
+- [Testing report](TESTING_REPORT.md) — domain, persistence, UI-frame and AI-assisted verification.
+- [AI usage declaration and log](AI_USAGE.md) — how AI supported the TUI extension and how our team verified it.
+- Video link: https://connecthkuhk-my.sharepoint.com/personal/areo_connect_hku_hk/_layouts/15/stream.aspx?id=%2Fpersonal%2Fareo%5Fconnect%5Fhku%5Fhk%2FDocuments%2FStackDesk%20%2D%20TUI%20%2Emp4&nav=eyJyZWZlcnJhbEluZm8iOnsicmVmZXJyYWxBcHAiOiJPbmVEcml2ZUZvckJ1c2luZXNzIiwicmVmZXJyYWxBcHBQbGF0Zm9ybSI6IldlYiIsInJlZmVycmFsTW9kZSI6InZpZXciLCJyZWZlcnJhbFZpZXciOiJNeUZpbGVzTGlua0NvcHkifX0&ga=1&referrer=StreamWebApp%2EWeb&referrerScenario=AddressBarCopied%2Eview%2E4888f9cc%2D5fb9%2D432f%2Db993%2D91716690ff8e

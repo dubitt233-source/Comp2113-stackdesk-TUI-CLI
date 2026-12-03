@@ -1,8 +1,10 @@
 # Learning Materials
 
-For the non-syllabus C++ topic we used two advanced topics in StackDesk: **runtime polymorphism with smart-pointer
-ownership**, and **a vendored header-only terminal UI library (FTXUI)**. Both are
-integrated in the working program, not isolated examples.
+StackDesk uses two non-syllabus C++ topics. The **primary self-learned topic** is runtime
+polymorphism with smart-pointer ownership, implemented in our team-owned core .cpp files.
+The second chapter is a short record of the **optional TUI extension**: FTXUI is a
+header-only terminal UI library that our team learned with AI assistance, but only at a
+basic level.
 
 ---
 
@@ -26,6 +28,7 @@ public:
     virtual int days() const = 0;
     virtual int maxLoans() const = 0;
     virtual int maxRenewals() const = 0;
+    virtual int renewalWindowDays() const = 0;
 };
 ```
 
@@ -37,6 +40,7 @@ public:
     int days() const override { return 14; }
     int maxLoans() const override { return 3; }
     int maxRenewals() const override { return 1; }
+    int renewalWindowDays() const override { return 3; }
 };
 
 class FacultyPolicy : public LoanPolicy {
@@ -44,6 +48,7 @@ public:
     int days() const override { return 28; }
     int maxLoans() const override { return 5; }
     int maxRenewals() const override { return 2; }
+    int renewalWindowDays() const override { return 7; }
 };
 ```
 
@@ -84,28 +89,32 @@ Properties demonstrated:
   base pointer is destroyed.
 - **Borrowed access** — `get()` returns `const LoanPolicy&`; it cannot outlive `Policies`.
 
-## Verification
+## Where it is used
 
-Borrow as a student and as faculty and compare the Circulation due dates (14 vs 28 days).
-`make test` checks the 14/3/1 and 28/5/2 policies and the resulting loan dates.
-
-## Practice
-
-1. Add a `VisitorPolicy` (2 titles, 7 days, no renewals). Which files change?
-2. Why is the virtual destructor required? What breaks without it?
-3. Why can `Policies` not be copied safely?
+`borrowBook`, `renewLoan` and the Catalog/Reports code call the same `LoanPolicy`
+interface. The loan records the tier at checkout, so a later profile edit does not rewrite
+an existing loan's terms. `make test` checks the 14/3/1 and 28/5/2 policies and the
+resulting due dates.
 
 ---
 
-# 2. Header-only libraries and FTXUI
+# 2. Optional TUI extension: FTXUI basics
+
+## Scope and honesty
+
+Our team had no previous terminal-UI experience. AI assisted heavily with the TUI
+implementation and taught us only the basic mental model needed to read, run and make
+small changes to it. We do **not** claim detailed knowledge of FTXUI's internals; the
+core domain code is the part we designed and can explain in depth.
+
+The TUI is an optional second non-syllabus topic and the project’s recommended interface.
+It visualises the core functions; the CLI drives the same domain and remains fully usable.
 
 ## What a header-only library is
 
 A header-only library ships declarations and definitions in headers. There is no archive
-to install or link; the compiler parses the library code as part of each including
-translation unit. FTXUI 7.0.3 is used here in its official amalgamated single-header form.
-
-## Vendoring in this repository
+to install or link; the compiler parses the library code as part of the including
+translation unit. FTXUI 7.0.3 is committed in its official amalgamated single-header form.
 
 | Requirement | How it is met |
 | --- | --- |
@@ -113,9 +122,8 @@ translation unit. FTXUI 7.0.3 is used here in its official amalgamated single-he
 | No root installation | No `sudo`, package manager or system-wide copy |
 | No network | `make` reads the local header only |
 | Reproducible | Version `7.0.3`, amalgamated `f921fad`; provenance and checksum in `third_party/ftxui/README.md` |
-| Licence | MIT notice in `third_party/ftxui/LICENSE` |
 
-The implementation is emitted exactly once. `tui_app.cpp` starts with:
+The implementation is emitted once. `tui_app.cpp` starts with:
 
 ```cpp
 #define FTXUI_IMPLEMENTATION
@@ -124,57 +132,38 @@ The implementation is emitted exactly once. `tui_app.cpp` starts with:
 
 Defining the macro in two translation units causes duplicate definitions; defining it in
 none causes undefined references. The include is repository-relative, so no `-I` flag is
-needed.
+needed. On Windows/MinGW the header redefines `NOMINMAX`; the Makefile relaxes
+`-pedantic-errors` only for that translation unit on Windows. Linux keeps full strictness.
 
-On Windows/MinGW the vendored header redefines `NOMINMAX`, which conflicts with MinGW's
-libstdc++ under `-pedantic-errors`; the Makefile relaxes that flag only for
-`build/tui_app.o` on Windows. Linux keeps the fully strict flags.
+## The basic mental model we learned
 
-## Two trees: elements and components
-
-FTXUI separates appearance from behaviour:
+FTXUI separates **appearance** from **behaviour**:
 
 - **Element tree** — what a frame looks like: `text`, `hbox`, `vbox`, `separator`,
-  `border`, `paragraph`, `size`, `flex`; styled with `operator|`:
+  `border`, `size`, `flex`; styled with `operator|`, e.g.
   `text("StackDesk") | bold | color(Color::Cyan)`.
 - **Component tree** — what the UI can do: stateful `Button`, `Menu`, `Input`, and
-  containers such as `Container::Vertical`, `Container::Horizontal` and `Container::Tab`.
+  containers such as `Container::Vertical`, `Container::Horizontal` and
+  `Container::Tab`.
 
-A `Renderer` connects them, rebuilding the element tree each frame from desk state:
+A `Renderer` connects them, rebuilding the element tree each frame from the current desk
+state. A small representative example:
 
 ```cpp
-Component buildOverview(Ui& ui) {
-    Ui* u = &ui;
-    const auto admin = [u] { return u->role == Role::Admin; };
-    auto addBook = Maybe(Button("Add book", [u] { openAddBookForm(*u); },
-                                boxButton()), admin);
-    auto openCatalog = Button("Open catalog", [u] { u->section = 1; },
-                              boxButton());
-    auto actions = Container::Horizontal({addBook, openCatalog});
-    return Renderer(actions, [u, actions] {
-        return overviewBody(*u, actions);
-    });
-}
+auto addBook = Maybe(Button("Add book", [&] { openAddBookForm(ui); }), admin);
+auto openCatalog = Button("Open catalog", [&] { ui.section = 1; });
+auto actions = Container::Horizontal({addBook, openCatalog});
+return Renderer(actions, [&] { return overviewBody(ui, actions); });
 ```
 
-Button callbacks only mutate `Ui`; colours and borders stay in the renderer. `Maybe` hides
-Admin controls in User mode.
+Button callbacks mutate `Ui`; colours, borders and layout stay in the renderer. `Maybe`
+hides Admin controls in User mode. We also learned that focus, event routing and modal
+layers are explicit component concerns; the team verified those behaviours by running the
+real TUI, not by claiming to have written the internals.
 
-## Layout, focus and events
+## Headless rendering
 
-The root is assembled from a `Container::Horizontal` sidebar/content split and a
-`Container::Tab` content selector bound to `ui.section`. Focus is explicit: exactly one
-component is focused; `Tab`/`Shift+Tab` move through a `focusSwitch` chain, while
-`CatchEvent` handlers implement F1/F2/F10, Escape and the Shift+arrow shortcuts. `Modal`
-layers forms, record actions, help and confirmations over the main document.
-
-The main screens are built once; their renderers reread the current `State` and `Ui`
-values each frame. This keeps the event-driven UI fast and makes every screen a pure
-function of state.
-
-## Headless rendering and testing
-
-The same component tree can be rendered without a terminal:
+The same tree can be rendered without a terminal:
 
 ```cpp
 std::string renderFrame(Ui& ui, int width, int height) {
@@ -186,23 +175,14 @@ std::string renderFrame(Ui& ui, int width, int height) {
 }
 ```
 
-`App::renderTuiFrame` exposes this through `--frame` and `--frame-section`, and
-`tests/run_tests.cpp` uses it to assert layout deterministically. This is the testability
-feature required by the project: UI behavior is checked without timing, a terminal or a
-keyboard.
+This became `--frame` and the frame assertions in `make test`. It was useful because
+interactive bugs (focus, keys, modals) still required a pseudo-terminal; frame tests
+check layout and labels only.
 
 ## Where to see it run
 
 1. `make && ./stackdesk` — navigate the TUI, open a form, switch role with F2, open Help.
-2. `make demo` — seeded data including queues, overdue loans and a ready pickup.
-3. `make frame` — one deterministic frame; `./stackdesk --frame 120x40 --frame-section catalog`.
-4. `make test` — domain, headless UI, persistence and lock checks.
-5. Read `tui_app.cpp` in this order: implementation define, `prepareComponents`,
-   `buildRoot`, one page builder, one form builder, `renderFrame`, `runUi`.
-
-## Practice
-
-1. Why must `FTXUI_IMPLEMENTATION` appear in exactly one translation unit?
-2. Trace `Tab` while the Catalog panel is focused: which component handles it, and why
-   does F1 still work when an input is focused?
-3. What can `renderFrame` not test, and which bugs therefore require interactive pty checks?
+2. `make demo` — seeded data with queues, overdue loans and a ready pickup.
+3. `make frame` — one deterministic frame.
+4. `make test` — domain, persistence, lock and TUI-frame checks.
+5. `./stackdesk --cli` — the same features through the line-based menu.
